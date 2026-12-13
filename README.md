@@ -1,6 +1,6 @@
 # Vigor Scanner (`Vigor-AV`)
 
-[Русская версия (README.ru.md)](README.ru.md) · [License (PolyForm Noncommercial 1.0.0)](LICENSE)
+[Русская версия (README.ru.md)](README.ru.md) · [Deep Technical Architecture (docs/ARCHITECTURE.md)](docs/ARCHITECTURE.md) · [License (PolyForm Noncommercial 1.0.0)](LICENSE)
 
 **Vigor Scanner** is a read-only, bounded-memory static malware analysis engine written in pure Rust (`#![forbid(unsafe_code)]`) paired with a native Windows `.NET 8 WPF` desktop application.
 

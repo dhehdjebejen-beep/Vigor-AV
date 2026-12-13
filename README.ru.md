@@ -1,6 +1,6 @@
 # Vigor Scanner (`Vigor-AV`)
 
-[English version (README.md)](README.md) · [Лицензия (PolyForm Noncommercial 1.0.0)](LICENSE)
+[English version (README.md)](README.md) · [Подробная архитектура и внутреннее устройство (docs/ARCHITECTURE.ru.md)](docs/ARCHITECTURE.ru.md) · [Лицензия (PolyForm Noncommercial 1.0.0)](LICENSE)
 
 **Vigor Scanner** — локальный статический антивирусный и форензик-сканер с ограниченным потреблением памяти, написанный на чистом **Rust (`#![forbid(unsafe_code)]`)** с нативным Windows-интерфейсом на **.NET 8 WPF**.
 
