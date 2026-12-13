@@ -1,0 +1,934 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vigor:report:1",
+  "title": "Vigor scanner response",
+  "description": "Closed, versioned schema for the report and local-dashboard JSON envelopes.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/report"
+    },
+    {
+      "$ref": "#/$defs/dashboard"
+    }
+  ],
+  "$defs": {
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "Clean",
+        "Suspicious",
+        "Malicious",
+        "Critical"
+      ]
+    },
+    "optionalOffset": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "rule_id",
+        "offset",
+        "explanation"
+      ],
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "rule_id": {
+          "type": "string"
+        },
+        "offset": {
+          "$ref": "#/$defs/optionalOffset"
+        },
+        "explanation": {
+          "type": "string"
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "operation",
+        "kind",
+        "message"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "hashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "fast_hash",
+        "fuzzy_hash"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "fast_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}(?![\\s\\S])"
+        },
+        "fuzzy_hash": {
+          "type": "string",
+          "pattern": "^v1:[0-9a-f]{32}(?:[0-9a-f]{8}){0,64}(?![\\s\\S])"
+        }
+      }
+    },
+    "status": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "scanned"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "properties": {
+            "kind": {
+              "const": "skipped"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "Excluded",
+                "TooLarge",
+                "Symlink",
+                "UnsupportedFileType",
+                "DepthLimit",
+                "Cancelled",
+                "FileChanged"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "issue"
+          ],
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "issue": {
+              "$ref": "#/$defs/issue"
+            }
+          }
+        }
+      ]
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "offset",
+        "size",
+        "entropy"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "offset": {
+          "$ref": "#/$defs/count"
+        },
+        "size": {
+          "$ref": "#/$defs/count"
+        },
+        "entropy": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8
+        }
+      }
+    },
+    "instruction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "offset",
+        "address",
+        "bytes",
+        "kind",
+        "target"
+      ],
+      "properties": {
+        "offset": {
+          "$ref": "#/$defs/count"
+        },
+        "address": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{1,16}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^0x[0-9a-f]{1,16}(?![\\s\\S])"
+        }
+      }
+    },
+    "phishingIoc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "value",
+        "offset",
+        "indicators"
+      ],
+      "properties": {
+        "format": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "offset": {
+          "$ref": "#/$defs/optionalOffset"
+        },
+        "indicators": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "indicator": {
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "source": { "enum": ["original", "document"] },
+            "decoded_source": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "source": { "const": "decoded" },
+            "decoded_source": { "$ref": "#/$defs/count" },
+            "offset": { "type": "null" }
+          }
+        }
+      ],
+      "required": [
+        "kind",
+        "value",
+        "source",
+        "decoded_source",
+        "offset"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Url",
+            "Domain",
+            "Ip",
+            "Wallet"
+          ]
+        },
+        "value": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "original",
+            "decoded",
+            "document"
+          ]
+        },
+        "decoded_source": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "offset": {
+          "$ref": "#/$defs/optionalOffset"
+        }
+      }
+    },
+    "decoded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transform",
+        "depth",
+        "parent",
+        "text"
+      ],
+      "properties": {
+        "transform": {
+          "type": "string"
+        },
+        "depth": {
+          "$ref": "#/$defs/count"
+        },
+        "parent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "intelligence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "disassembly_truncated",
+        "disassembly",
+        "phishing_iocs_truncated",
+        "phishing_iocs",
+        "format_summary",
+        "sections_truncated",
+        "sections",
+        "entry_instructions_truncated",
+        "entry_instructions",
+        "certificate_sha256",
+        "iocs"
+      ],
+      "properties": {
+        "disassembly_truncated": {
+          "type": "boolean"
+        },
+        "disassembly": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "format",
+              "architecture",
+              "file_offset",
+              "analyzed_bytes",
+              "instruction_count",
+              "basic_block_count",
+              "control_flow_edges",
+              "cyclomatic_complexity",
+              "truncated"
+            ],
+            "properties": {
+              "format": {
+                "type": "string"
+              },
+              "architecture": {
+                "type": "string"
+              },
+              "file_offset": {
+                "$ref": "#/$defs/count"
+              },
+              "analyzed_bytes": {
+                "$ref": "#/$defs/count"
+              },
+              "instruction_count": {
+                "$ref": "#/$defs/count"
+              },
+              "basic_block_count": {
+                "$ref": "#/$defs/count"
+              },
+              "control_flow_edges": {
+                "$ref": "#/$defs/count"
+              },
+              "cyclomatic_complexity": {
+                "$ref": "#/$defs/count"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "phishing_iocs_truncated": {
+          "type": "boolean"
+        },
+        "phishing_iocs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/phishingIoc"
+          }
+        },
+        "format_summary": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "value"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "sections_truncated": {
+          "type": "boolean"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/section"
+          }
+        },
+        "entry_instructions_truncated": {
+          "type": "boolean"
+        },
+        "entry_instructions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/instruction"
+          }
+        },
+        "certificate_sha256": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+          }
+        },
+        "iocs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "complete",
+            "indicators",
+            "decoded"
+          ],
+          "properties": {
+            "complete": {
+              "type": "boolean"
+            },
+            "indicators": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/indicator"
+              }
+            },
+            "decoded": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/decoded"
+              }
+            }
+          }
+        }
+      }
+    },
+    "liveProcessAudit": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "processes_checked",
+        "commands_unavailable",
+        "observations",
+        "issues"
+      ],
+      "properties": {
+        "processes_checked": {
+          "$ref": "#/$defs/count"
+        },
+        "commands_unavailable": {
+          "$ref": "#/$defs/count"
+        },
+        "observations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rule_id",
+              "location",
+              "explanation"
+            ],
+            "properties": {
+              "rule_id": {
+                "type": "string"
+              },
+              "location": {
+                "type": "string"
+              },
+              "explanation": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "properties": {
+                "status": {
+                  "type": "object",
+                  "properties": { "kind": { "const": "scanned" } }
+                },
+                "hashes": { "$ref": "#/$defs/hashes" }
+              }
+            },
+            {
+              "properties": {
+                "status": {
+                  "type": "object",
+                  "properties": { "kind": { "enum": ["skipped", "error"] } }
+                },
+                "hashes": { "type": "null" },
+                "score": { "const": 0 }
+              }
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            { "properties": { "score": { "const": 0 }, "severity": { "const": "Clean" } } },
+            { "properties": { "score": { "type": "integer", "minimum": 1, "maximum": 49 }, "severity": { "const": "Suspicious" } } },
+            { "properties": { "score": { "type": "integer", "minimum": 50, "maximum": 79 }, "severity": { "const": "Malicious" } } },
+            { "properties": { "score": { "type": "integer", "minimum": 80, "maximum": 100 }, "severity": { "const": "Critical" } } }
+          ]
+        }
+      ],
+      "required": [
+        "path",
+        "size",
+        "bytes_scanned",
+        "score",
+        "severity",
+        "elapsed_ms",
+        "status",
+        "hashes",
+        "findings",
+        "intelligence"
+      ],
+      "properties": {
+        "threat_family": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            null,
+            "Heuristic",
+            "Trojan",
+            "Ransomware",
+            "Dropper",
+            "Downloader",
+            "HackTool",
+            "PUP",
+            "Suspicious.Filename"
+          ]
+        },
+        "summary_ru": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "size": {
+          "$ref": "#/$defs/count"
+        },
+        "bytes_scanned": {
+          "$ref": "#/$defs/count"
+        },
+        "score": {
+          "$ref": "#/$defs/score"
+        },
+        "severity": {
+          "$ref": "#/$defs/severity"
+        },
+        "elapsed_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "hashes": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hashes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding"
+          }
+        },
+        "intelligence": {
+          "$ref": "#/$defs/intelligence"
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "view": false
+          }
+        },
+        {
+          "required": ["view"],
+          "properties": {
+            "files": {
+              "items": {
+                "properties": {
+                  "score": {"minimum": 1}
+                }
+              }
+            }
+          }
+        }
+      ],
+      "required": [
+        "schema_version",
+        "root",
+        "summary",
+        "elapsed_ms",
+        "cancelled",
+        "telemetry",
+        "files",
+        "mitre_attack",
+        "ioc_summary",
+        "issues"
+      ],
+      "properties": {
+        "live_process_audit": { "$ref": "#/$defs/liveProcessAudit" },
+        "schema_version": {
+          "const": 1
+        },
+        "view": {
+          "const": "threats",
+          "description": "Only nonzero-score files and their IOC/ATT&CK summaries are included; scan totals, telemetry, cancellation and issues still describe the original scan."
+        },
+        "root": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scanned",
+            "skipped",
+            "errors",
+            "bytes_scanned",
+            "max_score"
+          ],
+          "properties": {
+            "scanned": {
+              "$ref": "#/$defs/count"
+            },
+            "skipped": {
+              "$ref": "#/$defs/count"
+            },
+            "errors": {
+              "$ref": "#/$defs/count"
+            },
+            "bytes_scanned": {
+              "$ref": "#/$defs/count"
+            },
+            "max_score": {
+              "$ref": "#/$defs/score"
+            }
+          }
+        },
+        "elapsed_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cancelled": {
+          "type": "boolean"
+        },
+        "telemetry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "files_per_second",
+            "bytes_per_second",
+            "mib_per_second"
+          ],
+          "properties": {
+            "files_per_second": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bytes_per_second": {
+              "type": "number",
+              "minimum": 0
+            },
+            "mib_per_second": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        },
+        "mitre_attack": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "inferred",
+            "catalog_validated",
+            "truncated",
+            "unique_techniques",
+            "techniques"
+          ],
+          "properties": {
+            "source": {
+              "const": "explicit_id_shaped_tokens_in_finding_fields"
+            },
+            "inferred": {
+              "const": false
+            },
+            "catalog_validated": {
+              "const": false
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "unique_techniques": {
+              "$ref": "#/$defs/count"
+            },
+            "techniques": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "findings",
+                  "files"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^T[0-9]{4,6}(\\.[0-9]{3})?(?![\\s\\S])"
+                  },
+                  "findings": {
+                    "$ref": "#/$defs/count"
+                  },
+                  "files": {
+                    "$ref": "#/$defs/count"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ioc_summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "complete",
+            "total_indicators",
+            "unique_indicators",
+            "truncated",
+            "indicators"
+          ],
+          "properties": {
+            "complete": {
+              "type": "boolean"
+            },
+            "total_indicators": {
+              "$ref": "#/$defs/count"
+            },
+            "unique_indicators": {
+              "$ref": "#/$defs/count"
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "indicators": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "value",
+                  "occurrences",
+                  "files",
+                  "sources"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "Url",
+                      "Domain",
+                      "Ip",
+                      "Wallet"
+                    ]
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "occurrences": {
+                    "$ref": "#/$defs/count"
+                  },
+                  "files": {
+                    "$ref": "#/$defs/count"
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "original",
+                        "decoded",
+                        "document",
+                        "other"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/issue"
+          }
+        }
+      }
+    },
+    "dashboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "max_upload_bytes",
+        "database_configured",
+        "rule_packs"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "max_upload_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "database_configured": {
+          "type": "boolean"
+        },
+        "rule_packs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "rules"
+            ],
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "rules": {
+                "$ref": "#/$defs/count"
+              }
+            }
+          }
+        },
+        "report": {
+          "$ref": "#/$defs/report"
+        }
+      }
+    }
+  }
+}

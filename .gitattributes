@@ -1,0 +1,2 @@
+rules/builtin.pack.xor binary
+tests/support/iteration7/*.xor binary

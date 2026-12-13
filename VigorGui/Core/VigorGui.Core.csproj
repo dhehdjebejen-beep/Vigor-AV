@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+  <ItemGroup><EmbeddedResource Include="ReportAssets.css;ReportAssets.js" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../../src/report/interaction.js" LogicalName="VigorGui.Core.ReportInteraction.js" Link="ReportInteraction.js" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="VigorGui.Tests" /></ItemGroup>
+</Project>

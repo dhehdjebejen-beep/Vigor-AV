@@ -1,0 +1,116 @@
+<UserControl x:Class="VigorGui.FileInspectorWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" AutomationProperties.Name="{Binding [FileInspectorTitle]}" Background="#111317" Foreground="#F1F3F5" FontFamily="Segoe UI Variable, Segoe UI" FontSize="14" UseLayoutRounding="True" PreviewKeyDown="InspectorKeyDown">
+  <UserControl.Resources>
+    <Style x:Key="EvidenceBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Setter Property="IsReadOnly" Value="True" /><Setter Property="IsUndoEnabled" Value="False" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="VerticalScrollBarVisibility" Value="Auto" /><Setter Property="HorizontalScrollBarVisibility" Value="Disabled" /><Setter Property="VerticalContentAlignment" Value="Top" /><Setter Property="FontFamily" Value="Consolas" /><Setter Property="FontSize" Value="12" /></Style>
+    <Style x:Key="FactCard" TargetType="Border"><Setter Property="Background" Value="#191C22" /><Setter Property="BorderBrush" Value="#272B33" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="9" /><Setter Property="Padding" Value="14" /><Setter Property="Margin" Value="0,0,10,0" /><Setter Property="MinHeight" Value="126" /></Style>
+    <Style TargetType="TabItem"><Setter Property="Foreground" Value="#A3A8B3" /><Setter Property="Padding" Value="14,10" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="TabFrame" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}" CornerRadius="6"><ContentPresenter ContentSource="Header" /></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="TabFrame" Property="Background" Value="#292E37" /><Setter Property="Foreground" Value="#F1F3F5" /></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabFrame" Property="Background" Value="#22262D" /></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="TabFrame" Property="BorderBrush" Value="#10B981" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <SolidColorBrush x:Key="VerdictNeutral" Color="#252932" />
+    <SolidColorBrush x:Key="VerdictWarning" Color="#392F20" />
+    <SolidColorBrush x:Key="VerdictDanger" Color="#3C242A" />
+    <Style x:Key="EvidenceTabs" TargetType="TabControl">
+      <Setter Property="Background" Value="#191C22" /><Setter Property="BorderBrush" Value="#272B33" /><Setter Property="Padding" Value="18" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl">
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="9">
+          <Grid KeyboardNavigation.TabNavigation="Local">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Border BorderBrush="#272B33" BorderThickness="0,0,0,1" Padding="4" Margin="14,8,14,0">
+              <TabPanel x:Name="HeaderPanel" IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+            </Border>
+            <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}" KeyboardNavigation.TabNavigation="Local" />
+          </Grid>
+        </Border>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </UserControl.Resources>
+  <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,18">
+      <TextBlock DockPanel.Dock="Right" Text="{Binding [FileInspectorTitle]}" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+      <Button x:Name="CloseFileInspectorButton" Style="{StaticResource BackNavigationButton}" Content="{Binding [BackToResults]}" Click="CloseInspector" />
+    </DockPanel>
+    <Border Grid.Row="1" Background="#191C22" BorderBrush="#272B33" BorderThickness="1" CornerRadius="10" Padding="18"><StackPanel>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Path Data="M2,1 L19,1 29,11 29,37 2,37 Z M19,1 L19,11 29,11" Width="28" Height="36" Stretch="Uniform" Stroke="#C7CCD5" StrokeThickness="1.5" VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False" />
+        <TextBlock x:Name="FileNameText" AutomationProperties.HeadingLevel="Level1" Grid.Column="1" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        <Border x:Name="FileVerdictPill" Grid.Column="2" Background="{StaticResource VerdictNeutral}" Padding="10,6" CornerRadius="8" Margin="12,0"><TextBlock x:Name="FileVerdictLabel" FontSize="12" VerticalAlignment="Center" /></Border>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="QuarantineFileButton" Content="{Binding [MoveToQuarantine]}" Click="QuarantineFile" IsEnabled="False" Background="#10B981" Foreground="#071A13" Margin="0,0,8,0" /><Button x:Name="SkipFileButton" Content="{Binding [ExcludeFromReview]}" Click="SkipFile" IsEnabled="False" ToolTip="{Binding [IgnoreNotice]}" /></StackPanel>
+      </Grid>
+      <TextBlock x:Name="FileIdentityText" Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,8,0,16" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+      <Border x:Name="FileHashChip" Background="#14171C" BorderBrush="#363D47" BorderThickness="1" CornerRadius="6" HorizontalAlignment="Left" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=StackPanel}}">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <TextBlock Text="SHA-256" Foreground="{StaticResource Muted}" FontSize="11" VerticalAlignment="Center" Margin="10,0,4,0" />
+          <TextBox x:Name="FileHashText" Grid.Column="1" Style="{StaticResource EvidenceBox}" Background="Transparent" BorderThickness="0" TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="SHA-256" />
+          <Button x:Name="CopyHashButton" Grid.Column="2" Click="CopyHash" Padding="10,6" Background="Transparent" BorderBrush="Transparent" AutomationProperties.Name="{Binding [CopyHash]}" ToolTip="{Binding [CopyHash]}">
+            <Path Data="M6,3 L16,3 16,16 6,16 Z M3,12 L1,12 1,0 11,0 11,1" Width="16" Height="16" Stretch="Uniform" Stroke="#C7CCD5" StrokeThickness="1.4" StrokeLineJoin="Round" />
+          </Button>
+        </Grid>
+      </Border>
+      <WrapPanel Margin="0,10,0,0">
+        <Button x:Name="VirusTotalButton" Content="{Binding [VirusTotalLookup]}" Click="OpenVirusTotal" Padding="10,6" ToolTip="{Binding [VirusTotalHashOnly]}" />
+        <TextBlock x:Name="VirusTotalStatus" AutomationProperties.LiveSetting="Polite" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,4,0,4" />
+        <Button x:Name="VirusTotalLinkButton" Content="{Binding [VirusTotalApiLookup]}" Click="LookupVirusTotal" Visibility="Collapsed" Background="Transparent" BorderBrush="Transparent" />
+      </WrapPanel>
+    </StackPanel></Border>
+    <UniformGrid x:Name="EvidenceBars" Grid.Row="2" Columns="4" Margin="0,18,-10,18">
+      <Border Style="{StaticResource FactCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <TextBlock Text="{Binding [FactSignature]}" AutomationProperties.HeadingLevel="Level2" FontSize="14" FontWeight="SemiBold" />
+        <TextBlock x:Name="DigitalSignatureValue" Grid.Row="1" Margin="0,10,0,4" FontSize="13" />
+        <TextBlock x:Name="PublisherValue" Grid.Row="2" FontSize="11" Foreground="{StaticResource Muted}" />
+        <ProgressBar x:Name="DigitalSignatureProgress" AutomationProperties.Name="{Binding [FactSignature]}" Grid.Row="3" Height="3" Maximum="1" Margin="0,12,0,0" Foreground="{StaticResource Muted}" />
+      </Grid></Border>
+      <Border Style="{StaticResource FactCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <TextBlock Text="{Binding [FactStructure]}" AutomationProperties.HeadingLevel="Level2" FontSize="14" FontWeight="SemiBold" />
+        <TextBlock x:Name="StructuralIndicatorsValue" Grid.Row="1" Margin="0,10,0,4" FontSize="13" />
+        <TextBlock Grid.Row="2" Text="{Binding [InspectorStructureSummary]}" FontSize="11" Foreground="{StaticResource Muted}" />
+        <ProgressBar x:Name="StructuralIndicatorsProgress" AutomationProperties.Name="{Binding [FactStructure]}" Grid.Row="3" Height="3" Maximum="1" Margin="0,12,0,0" Foreground="{StaticResource Warning}" />
+      </Grid></Border>
+      <Border Style="{StaticResource FactCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <TextBlock Text="{Binding [FactRules]}" AutomationProperties.HeadingLevel="Level2" FontSize="14" FontWeight="SemiBold" />
+        <TextBlock x:Name="YaraIocMatchesValue" Grid.Row="1" Margin="0,10,0,4" FontSize="13" />
+        <ProgressBar x:Name="YaraIocMatchesProgress" AutomationProperties.Name="{Binding [FactRules]}" Grid.Row="2" Height="3" Maximum="1" Margin="0,12,0,0" Foreground="{StaticResource Warning}" />
+      </Grid></Border>
+      <Border Style="{StaticResource FactCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <TextBlock Text="{Binding [FactStartup]}" AutomationProperties.HeadingLevel="Level2" FontSize="14" FontWeight="SemiBold" />
+        <TextBlock x:Name="StartupValue" Grid.Row="1" Margin="0,10,0,4" FontSize="13" />
+        <TextBlock Grid.Row="2" Text="{Binding [StartupScope]}" Foreground="{StaticResource Muted}" FontSize="11" />
+        <ProgressBar x:Name="StartupProgress" AutomationProperties.Name="{Binding [FactStartup]}" Grid.Row="3" Height="3" Maximum="1" Value="0" Margin="0,12,0,0" Foreground="{StaticResource Muted}" />
+      </Grid></Border>
+    </UniformGrid>
+    <TabControl x:Name="FileEvidenceTabs" Grid.Row="3" Style="{StaticResource EvidenceTabs}" SelectedIndex="0">
+      <TabItem Header="{Binding [SummaryTab]}">
+        <ScrollViewer x:Name="FileOverviewScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <StackPanel x:Name="MitreSummary" Visibility="Collapsed" Margin="0,0,0,14">
+              <TextBlock Text="{Binding [MitreContext]}" Foreground="{StaticResource Muted}" FontSize="11" />
+              <ItemsControl x:Name="MitreChips" Margin="0,8,0,0">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate><DataTemplate><Border Background="#242932" BorderBrush="#3B424E" BorderThickness="1" CornerRadius="5" Padding="9,5" Margin="0,0,8,6"><TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" /></Border></DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock x:Name="MitreNotice" Foreground="{StaticResource Muted}" FontSize="11" />
+            </StackPanel>
+            <TextBlock x:Name="FileVerdictExplanation" Margin="0,0,0,8" Foreground="{StaticResource Muted}" FontSize="12" />
+            <ItemsControl x:Name="SummaryObservations" Margin="0,0,0,14">
+              <ItemsControl.ItemTemplate><DataTemplate>
+                <Border BorderBrush="#272B33" BorderThickness="0,0,0,1" Padding="0,12" ToolTip="{Binding}">
+                  <TextBlock x:Name="SummaryObservationText" Text="{Binding}" FontSize="13" />
+                </Border>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock x:Name="SummaryLimitText" Foreground="{StaticResource Muted}" FontSize="12" Visibility="Collapsed" Margin="0,0,0,12" />
+            <TextBlock Text="{Binding [FileSnapshotNotice]}" Foreground="{StaticResource Muted}" FontSize="11" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="{Binding [IndicatorsTab]}">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="*" MaxHeight="150" /><RowDefinition Height="2*" /></Grid.RowDefinitions>
+          <TextBox x:Name="FileMetadata" Style="{StaticResource EvidenceBox}" MaxHeight="150" Margin="0,0,0,12" AutomationProperties.Name="{Binding [FileStatus]}" />
+          <TextBox x:Name="FileFindingsText" Grid.Row="1" Style="{StaticResource EvidenceBox}" AutomationProperties.Name="{Binding [IndicatorsTab]}" />
+        </Grid>
+      </TabItem>
+      <TabItem Header="{Binding [PeImportsTab]}"><TextBox x:Name="FileParsersText" Style="{StaticResource EvidenceBox}" AutomationProperties.Name="{Binding [PeImportsTab]}" /></TabItem>
+      <TabItem Header="{Binding [YaraIocTab]}"><Grid><Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="*" /></Grid.RowDefinitions><TextBox x:Name="FileYaraText" Style="{StaticResource EvidenceBox}" AutomationProperties.Name="{Binding [YaraEvidence]}" Margin="0,0,0,10" /><TextBox x:Name="FileIocsText" Grid.Row="1" Style="{StaticResource EvidenceBox}" AutomationProperties.Name="{Binding [IocEvidence]}" /></Grid></TabItem>
+      <TabItem Header="{Binding [StringsHexTab]}"><TextBox x:Name="FilePreviewText" Style="{StaticResource EvidenceBox}" AutomationProperties.Name="{Binding [StringsHexTab]}" /></TabItem>
+    </TabControl>
+    <TextBlock x:Name="FileEvidenceState" Grid.Row="4" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,14,0,0" AutomationProperties.LiveSetting="Polite" />
+  </Grid>
+</UserControl>

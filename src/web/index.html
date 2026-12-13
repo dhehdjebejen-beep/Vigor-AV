@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vigor — Local File Analysis</title><link rel="stylesheet" href="/style.css"><script src="/schema.js" defer></script><script src="/app.js" defer></script></head>
+<body><main class="shell">
+<header><div class="brand"><span class="mark" aria-hidden="true">V</span><div><strong>VIGOR</strong><span>SCANNER ENGINE</span></div></div><span id="connection" class="pill">Connecting locally</span></header>
+<section class="intro"><p class="eyebrow">YOUR LOCAL ANALYSIS WORKBENCH</p><h1>A closer look.<br><span>Without running the file.</span></h1><p>Static evidence from signatures, executable structure, documents, and decoded content. Files stay on this computer.</p></section>
+<section class="upload panel" id="dropzone" aria-label="Upload a file for static analysis">
+<div class="upload-icon" aria-hidden="true">↑</div><h2>Drop a file to investigate</h2><p id="limit">Loading analysis limits…</p><label class="button" for="file">Choose a file</label><input id="file" type="file" disabled><p class="quiet">Read-only analysis · Memory-only uploads · No external requests</p>
+</section>
+<div id="status" role="status" aria-live="polite">Starting local scanner…</div>
+<section class="configuration panel"><p class="eyebrow">ANALYSIS COVERAGE</p><p id="coverage">Loading configured engines…</p><p class="quiet">External YARA support uses the engine’s documented subset; unsupported rules are reported in the server console. IOC and wallet candidates are indicators, not proof of a threat.</p></section>
+<section id="results" hidden aria-label="Analysis results">
+<div class="result-heading"><div><p class="eyebrow">FILE INTELLIGENCE</p><h2 id="filename"></h2><p id="file-meta" class="quiet"></p></div><span id="verdict" class="pill"></span></div>
+<div class="cards"><article class="panel"><p class="eyebrow">THREAT SCORE</p><strong id="score" class="metric"></strong><p id="scan-state"></p></article><article class="panel"><p class="eyebrow">YARA MATCHES</p><strong id="match-count" class="metric"></strong><p>Built-in and enabled external packs</p></article><article class="panel"><p class="eyebrow">EXTRACTED IOCS</p><strong id="ioc-count" class="metric"></strong><p>Including decoded representations</p></article></div>
+<section class="panel"><h2>Hashes &amp; certificate verdict</h2><p id="hash-verdict"></p><div id="hashes"></div><p id="cert-verdict" class="quiet"></p><div id="certificates"></div></section>
+<section class="panel"><div class="section-heading"><h2>YARA &amp; YARA-Forge matches</h2><span class="quiet">Original upload bytes</span></div><div id="matches"></div></section>
+<section class="panel"><h2>Section entropy</h2><p class="quiet">Shannon entropy, 0–8 bits per byte. High entropy alone does not establish maliciousness.</p><div id="entropy"></div></section>
+<section class="panel"><h2>x86 / x64 entry-point disassembly</h2><p class="quiet">Up to 64 instructions from the actual entry byte. This bounded decoder shows instruction classes and direct branch targets; “other” does not imply a valid or invalid encoding. Operands are not fully rendered.</p><div id="instructions"></div></section>
+<section class="panel"><h2>PDF &amp; email phishing links</h2><p class="quiet">Extracted destinations are inert text. Missing offsets indicate decoded or unmapped content.</p><div id="links"></div></section>
+<section class="panel"><h2>Extracted IOCs</h2><p class="quiet">Domains, IPv4 / IPv6 addresses, URLs, and syntactic wallet candidates. Candidates are never contacted or submitted elsewhere.</p><p id="ioc-completeness"></p><div id="iocs"></div></section>
+<section class="panel"><h2>Decoded PowerShell / Base64 chains</h2><p class="quiet">Static transforms only. Parent references show the recovered chain; previews and aggregate work are bounded.</p><div id="decoded"></div></section>
+<section class="panel"><h2>All findings &amp; analysis limits</h2><div id="findings"></div></section>
+</section>
+<footer>VIGOR / LOCAL FIRST<span>A zero score is not a safety guarantee. Signature validity and certificate trust are not verified.</span></footer>
+</main></body></html>

@@ -1,0 +1,33 @@
+[package]
+name = "vigor_scanner"
+version = "0.1.0"
+edition = "2024"
+description = "Read-only, bounded-memory static file scanning engine"
+
+[dependencies]
+chacha20 = { version = "0.9.1", features = ["zeroize"] }
+getrandom = "0.4.4"
+zeroize = "1.8"
+
+[target.'cfg(windows)'.dependencies]
+sysinfo = { version = "0.38.4", default-features = false, features = ["system"] }
+winreg = { version = "0.56.0", default-features = false }
+windows-dpapi = "0.2.0"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Optimize only the scanner and its tests. Leave dependencies, build scripts
+# and proc macros on the inherited dev settings so `cargo build` and `cargo
+# test` can share the same Windows dependency graph.
+[profile.test.package.vigor_scanner]
+opt-level = 1
+# Keep source locations for backtraces without generating full type information
+# for every regression executable on the resource-limited verification host.
+debug = "line-tables-only"
+debug-assertions = true
+overflow-checks = true
+
+[profile.release]
+strip = "symbols"
+lto = "fat"

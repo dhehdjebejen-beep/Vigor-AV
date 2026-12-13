@@ -1,0 +1,707 @@
+<Window x:Class="VigorGui.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:VigorGui" Title="Vigor Scanner" local:WindowAppearance.DarkCaption="True" Icon="Assets/vigor.ico" Width="1240" Height="880" MinWidth="1080" MinHeight="760" Style="{StaticResource {x:Type Window}}" Background="#111317" FontFamily="Segoe UI Variable, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True" WindowStartupLocation="CenterScreen" SizeChanged="UpdateCompactLayout" Closing="OnClosing">
+  <Window.Resources>
+    <local:VaultFileNameConverter x:Key="VaultFileName" />
+    <SolidColorBrush x:Key="Panel" Color="#191C22" />
+    <SolidColorBrush x:Key="Line" Color="#272B33" />
+    <SolidColorBrush x:Key="Muted" Color="#A3A8B3" />
+    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="#23262E" /><Setter Property="BorderBrush" Value="#272B33" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8" />
+          <Border x:Name="Interaction" Background="White" CornerRadius="8" Opacity="0" IsHitTestVisible="False" />
+          <Border x:Name="FocusRing" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="8" Visibility="Collapsed" IsHitTestVisible="False" />
+          <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Interaction" Property="Opacity" Value="0.06" /></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Interaction" Property="Opacity" Value="0.12" /></Trigger>
+          <MultiDataTrigger><MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+            <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True" />
+          </MultiDataTrigger.Conditions><MultiDataTrigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" From="0" To="0.06" Duration="0:0:0.12" FillBehavior="Stop" /></Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions><MultiDataTrigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" FillBehavior="Stop" /></Storyboard></BeginStoryboard></MultiDataTrigger.ExitActions></MultiDataTrigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="Visibility" Value="Visible" /></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="PasswordBox">
+      <Setter Property="ContextMenu" Value="{StaticResource PasswordMenu}" />
+      <Setter Property="Background" Value="#14171C" /><Setter Property="Foreground" Value="#F1F3F5" /><Setter Property="BorderBrush" Value="#363D47" /><Setter Property="Padding" Value="10,8" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="PasswordBox"><Border x:Name="PasswordFrame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}"><ScrollViewer x:Name="PART_ContentHost" /></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="PasswordFrame" Property="BorderBrush" Value="#10B981" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="NavigationButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="HorizontalContentAlignment" Value="Left" /><Setter Property="MinHeight" Value="44" /><Setter Property="Padding" Value="18,10" /><Setter Property="Margin" Value="0,0,0,6" />
+      <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+      <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><StackPanel Orientation="Horizontal"><Path Data="{DynamicResource NavigationIcon}" Stroke="#C7CCD5" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="18" Height="18" Stretch="Uniform" Margin="0,0,12,0" IsHitTestVisible="False" /><TextBlock Text="{Binding}" VerticalAlignment="Center" TextWrapping="NoWrap" /></StackPanel></DataTemplate></Setter.Value></Setter>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid><Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="7" /><Border x:Name="Pill" Background="{StaticResource Accent}" Width="3" Height="20" HorizontalAlignment="Left" CornerRadius="2" Visibility="Collapsed" /><ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" /></Grid><ControlTemplate.Triggers><Trigger Property="Tag" Value="active"><Setter TargetName="Pill" Property="Visibility" Value="Visible" /><Setter TargetName="Surface" Property="Background" Value="#22262D" /></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#242830" /></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="White" /><Setter TargetName="Surface" Property="BorderThickness" Value="1" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ScanNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=MainTabs}" Value="0"><Setter Property="Tag" Value="active" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="VaultNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=MainTabs}" Value="1"><Setter Property="Tag" Value="active" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="SettingsNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=MainTabs}" Value="2"><Setter Property="Tag" Value="active" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="HelpNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=MainTabs}" Value="3"><Setter Property="Tag" Value="active" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DiagnosticsNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=MainTabs}" Value="4"><Setter Property="Tag" Value="active" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="HomeNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=MainTabs}" Value="5"><Setter Property="Tag" Value="active" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DiagnosticCard" TargetType="Border"><Setter Property="Background" Value="{StaticResource Panel}" /><Setter Property="BorderBrush" Value="{StaticResource Line}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="18" /><Setter Property="Margin" Value="0,0,10,10" /></Style>
+    <Style x:Key="DiagnosticEvidence" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+      <Setter Property="IsReadOnly" Value="True" /><Setter Property="IsUndoEnabled" Value="False" />
+      <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="FontFamily" Value="Consolas" /><Setter Property="FontSize" Value="12" />
+      <Setter Property="Height" Value="100" /><Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+      <Setter Property="Margin" Value="0,12,0,0" />
+    </Style>
+    <Style x:Key="ScanCard" TargetType="RadioButton" BasedOn="{StaticResource ScanCard}">
+      <Setter Property="Padding" Value="20" /><Setter Property="Margin" Value="0,0,10,12" /><Setter Property="MinHeight" Value="120" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="Card" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="{TemplateBinding Padding}" MinHeight="{TemplateBinding MinHeight}"><ContentPresenter /></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="Background" Value="#23272F" /><Setter TargetName="Card" Property="BorderBrush" Value="#4B5563" /></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Card" Property="Background" Value="#1A2925" /><Setter TargetName="Card" Property="BorderBrush" Value="#10B981" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="White" /></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+      <Setter Property="Background" Value="#191C22" /><Setter Property="RowBackground" Value="#191C22" />
+      <Setter Property="AlternatingRowBackground" Value="#1E2128" /><Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Line}" />
+    </Style>
+    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Style.Triggers>
+      <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True" /><Condition Property="IsSelected" Value="False" /></MultiTrigger.Conditions><Setter Property="Background" Value="#292D35" /></MultiTrigger>
+    </Style.Triggers></Style>
+    <!-- Column headers must remain a single readable line while a user resizes
+         or reorders columns. The grid itself provides the horizontal escape
+         hatch when the hard minimums no longer fit the viewport. -->
+    <Style x:Key="StableColumnHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+      <Setter Property="ContentTemplate">
+        <Setter.Value>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          </DataTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="VaultCellText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+    </Style>
+    <Style x:Key="FilterTab" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="GroupName" Value="ResultFilters" /><Setter Property="Cursor" Value="Hand" /><Setter Property="Margin" Value="0,0,16,0" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="FilterFrame" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="4,10"><ContentPresenter /></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="FilterFrame" Property="BorderBrush" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="#F1F3F5" /></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#F1F3F5" /></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FilterFrame" Property="BorderBrush" Value="White" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ModeIcon" TargetType="Path"><Setter Property="Stroke" Value="#C7CCD5" /><Setter Property="StrokeThickness" Value="1.4" /><Setter Property="StrokeStartLineCap" Value="Round" /><Setter Property="StrokeEndLineCap" Value="Round" /><Setter Property="StrokeLineJoin" Value="Round" /><Setter Property="Width" Value="30" /><Setter Property="Height" Value="32" /><Setter Property="Stretch" Value="Uniform" /><Setter Property="Margin" Value="0,0,18,0" /><Setter Property="IsHitTestVisible" Value="False" /></Style>
+    <Style x:Key="ScanSetup" TargetType="Expander">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+        <StackPanel>
+          <ToggleButton x:Name="SetupToggle" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" HorizontalContentAlignment="Left" Cursor="Hand" AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" AutomationProperties.HelpText="{Binding (AutomationProperties.HelpText), RelativeSource={RelativeSource TemplatedParent}}">
+            <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="SetupHeader" Padding="4,8" Background="Transparent" CornerRadius="4"><StackPanel Orientation="Horizontal"><Path x:Name="Chevron" Data="M0,0 L4,4 L8,0" Stroke="#A3A8B3" StrokeThickness="1.4" VerticalAlignment="Center" Margin="0,0,10,0" /><ContentPresenter Content="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}" /></StackPanel></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SetupHeader" Property="Background" Value="#23262E" /></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SetupHeader" Property="Background" Value="#292E37" /></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="Data" Value="M0,4 L4,0 L8,4" /></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+          </ToggleButton>
+          <ContentPresenter x:Name="SetupContent" Visibility="Collapsed" Margin="0,4,0,0" />
+        </StackPanel>
+        <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="SetupContent" Property="Visibility" Value="Visible" /></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ToolCard" TargetType="Border" BasedOn="{StaticResource DiagnosticCard}">
+      <Setter Property="Padding" Value="18,12,18,8" />
+      <Setter Property="Margin" Value="0,0,10,8" />
+    </Style>
+    <Style x:Key="ToolStatus" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+      <Setter Property="Margin" Value="0,4,0,0" />
+      <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+    </Style>
+    <Style x:Key="ToolDetails" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+      <Setter Property="Margin" Value="0,4,0,0" />
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style x:Key="RegistryDisclosure" TargetType="Expander" BasedOn="{StaticResource ScanSetup}">
+      <Setter Property="Header" Value="{Binding [RegistryEvidence]}" />
+      <Setter Property="Foreground" Value="#F1F3F5" />
+      <Setter Property="Margin" Value="0,6,0,0" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style x:Key="RestoreAccessButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Content" Value="{Binding [RestoreToolAccess]}" />
+      <Setter Property="Visibility" Value="Collapsed" />
+      <Setter Property="DockPanel.Dock" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="12,0,0,0" />
+      <Setter Property="IsEnabled" Value="{Binding IsEnabled, ElementName=ScanButton}" />
+      <EventSetter Event="Click" Handler="RestoreSystemDefaults" />
+    </Style>
+    <Style x:Key="ResultSelection" TargetType="CheckBox">
+      <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Margin" Value="0" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid Width="20" Height="22" Background="Transparent"><Border x:Name="SelectionFrame" Width="17" Height="17" Background="Transparent" BorderBrush="#68717D" BorderThickness="1" CornerRadius="4" /><Path x:Name="SelectionMark" Data="M4,10 L8,14 15,6" Stroke="#071A13" StrokeThickness="1.7" Visibility="Collapsed" /></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="SelectionFrame" Property="Background" Value="{StaticResource Accent}" /><Setter TargetName="SelectionFrame" Property="BorderBrush" Value="{StaticResource Accent}" /><Setter TargetName="SelectionMark" Property="Visibility" Value="Visible" /></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SelectionFrame" Property="BorderBrush" Value="White" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="SystemTile" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource Panel}" /><Setter Property="BorderBrush" Value="{StaticResource Line}" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="24" /><Setter Property="MinHeight" Value="164" /><Setter Property="VerticalContentAlignment" Value="Stretch" /><Setter Property="Margin" Value="0,0,14,14" />
+    </Style>
+    <Style x:Key="SystemTileFooter" TargetType="Border">
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,16,0,0" />
+    </Style>
+    <!-- Keep the shared 24-DIP drawing canvas: fitting each outline to its
+         individual bounds changes the visual weight between tiles and details. -->
+    <Style x:Key="SystemTileIcon" TargetType="Path"><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Stretch" Value="None" /><Setter Property="Stroke" Value="#C7CCD5" /><Setter Property="StrokeThickness" Value="1.5" /><Setter Property="StrokeStartLineCap" Value="Round" /><Setter Property="StrokeEndLineCap" Value="Round" /><Setter Property="StrokeLineJoin" Value="Round" /><Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Margin" Value="0,0,12,0" /><Setter Property="IsHitTestVisible" Value="False" /></Style>
+  </Window.Resources>
+  <Grid Background="#111317"><Grid.ColumnDefinitions><ColumnDefinition Width="200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+    <Border Background="#12151A" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0"><DockPanel Margin="16,28,16,18">
+      <TextBlock x:Name="BrandWordmark" DockPanel.Dock="Top" Margin="6,0,0,36" Text="Vigor Scanner" FontSize="23" FontWeight="SemiBold" TextWrapping="NoWrap" />
+      <StackPanel DockPanel.Dock="Bottom"><Button x:Name="NavHelpButton" Style="{StaticResource HelpNavigation}" Content="{Binding [NavHelp]}" Click="ShowHelp"><Button.Resources><Geometry x:Key="NavigationIcon">M9,1 A8,8 0 1 1 8.99,1 M6.5,6 A2.5,2.5 0 1 1 9,8.5 L9,11 M9,14 L9,14.2</Geometry></Button.Resources></Button><TextBlock Text="{Binding [LocalScanner]}" Foreground="{StaticResource Muted}" FontSize="11" Margin="6,12,0,0" /><TextBlock x:Name="BuildMetadataText" Text="{Binding BuildMetadata}" Foreground="{StaticResource Muted}" FontSize="10" Margin="6,5,0,0" TextWrapping="NoWrap" /></StackPanel>
+      <StackPanel>
+        <Button x:Name="NavHomeButton" Style="{StaticResource HomeNavigation}" Content="{Binding [NavHome]}" Click="ShowHome"><Button.Resources><Geometry x:Key="NavigationIcon">M2,8 L9,2 16,8 M4,7 L4,16 8,16 8,11 11,11 11,16 14,16 14,7</Geometry></Button.Resources></Button>
+        <Button x:Name="NavScanButton" Style="{StaticResource ScanNavigation}" Content="{Binding [ScannerView]}" AutomationProperties.Name="{Binding [NavScan]}" Click="ShowScan"><Button.Resources><Geometry x:Key="NavigationIcon">M7,1 A6,6 0 1 1 6.99,1 M11.5,11.5 L17,17</Geometry></Button.Resources></Button>
+        <Button x:Name="NavVaultButton" Style="{StaticResource VaultNavigation}" Content="{Binding [NavVault]}" Click="ShowVault"><Button.Resources><Geometry x:Key="NavigationIcon">M2,4 L16,4 16,16 2,16 Z M1,1 L17,1 17,4 1,4 Z M6,8 L12,8 M9,8 L9,12 M7,10 L9,12 11,10</Geometry></Button.Resources></Button>
+        <Button x:Name="NavDiagnosticsButton" Style="{StaticResource DiagnosticsNavigation}" Content="{Binding [SystemView]}" Click="ShowSystemOverview"><Button.Resources><Geometry x:Key="NavigationIcon">M2,2 L16,2 16,12 2,12 Z M6,16 L12,16 M9,12 L9,16 M5,7 L7,7 8,5 10,9 11,7 14,7</Geometry></Button.Resources></Button>
+        <Button x:Name="NavSettingsButton" Style="{StaticResource SettingsNavigation}" Content="{Binding [NavSettings]}" Click="ShowSettings"><Button.Resources><Geometry x:Key="NavigationIcon">M20.31492,8.55585 L20.76933,9.97544 L23.81769,9.91622 L23.81769,14.08378 L20.76933,14.02456 L20.31492,15.44415 L20.31492,15.44415 L19.63243,16.76927 L21.82982,18.88292 L18.88292,21.82982 L16.76927,19.63243 L15.44415,20.31492 L15.44415,20.31492 L14.02456,20.76933 L14.08378,23.81769 L9.91622,23.81769 L9.97544,20.76933 L8.55585,20.31492 L8.55585,20.31492 L7.23073,19.63243 L5.11708,21.82982 L2.17018,18.88292 L4.36757,16.76927 L3.68508,15.44415 L3.68508,15.44415 L3.23067,14.02456 L0.18231,14.08378 L0.18231,9.91622 L3.23067,9.97544 L3.68508,8.55585 L3.68508,8.55585 L4.36757,7.23073 L2.17018,5.11708 L5.11708,2.17018 L7.23073,4.36757 L8.55585,3.68508 L8.55585,3.68508 L9.97544,3.23067 L9.91622,0.18231 L14.08378,0.18231 L14.02456,3.23067 L15.44415,3.68508 L15.44415,3.68508 L16.76927,4.36757 L18.88292,2.17018 L21.82982,5.11708 L19.63243,7.23073 L20.31492,8.55585 Z M16,12 A4,4 0 1 1 8,12 A4,4 0 1 1 16,12 Z</Geometry></Button.Resources></Button>
+      </StackPanel>
+    </DockPanel></Border>
+    <Grid Grid.Column="1" Margin="28,26,28,18"><Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+      <local:NavigationTabs x:Name="MainTabs" SelectedIndex="5" SelectionChanged="NavigationChanged" Background="Transparent" Foreground="#F1F3F5" BorderThickness="0"><TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" /></ControlTemplate></TabControl.Template>
+        <TabItem Header="{Binding [TabScan]}">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <StackPanel>
+              <DockPanel Margin="0,0,0,16"><Button x:Name="NewScanButton" DockPanel.Dock="Right" Content="{Binding [NewScan]}" Click="NewScan" Visibility="Collapsed" /><TextBlock Text="{Binding [ScannerView]}" AutomationProperties.HeadingLevel="Level1" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center" /></DockPanel>
+              <Border x:Name="ActiveModeBadge" Background="#252932" CornerRadius="6" Padding="12,7" HorizontalAlignment="Left" Margin="0,0,0,14" Visibility="Collapsed"><TextBlock x:Name="ActiveModeText" Foreground="#C7CCD5" FontSize="12" /></Border>
+              <StackPanel x:Name="ScannerModeHost" />
+            </StackPanel>
+            <Expander x:Name="ScanSetupExpander" Grid.Row="1" Style="{StaticResource ScanSetup}" Header="{Binding [ScanSetup]}" IsExpanded="True" Margin="0,0,0,10">
+            <Border x:Name="TargetPanel" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="12" AllowDrop="True" DragOver="TargetsDragOver" Drop="TargetsDrop">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel x:Name="TargetEditor" Margin="0,0,12,0"><TextBlock x:Name="TargetLabel" Visibility="Collapsed" Text="{Binding [TargetLabel]}" FontSize="10" Foreground="{StaticResource Muted}" Margin="0,0,0,7" /><TextBox x:Name="TargetsBox" Height="36" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{Binding [ScanTargets]}" /><TextBlock Text="{Binding [DropHint]}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,6,0,0" /></StackPanel>
+                <StackPanel x:Name="ModeSummary" Visibility="Collapsed" VerticalAlignment="Center"><TextBlock x:Name="ModeSummaryTitle" FontSize="15" FontWeight="SemiBold" /><TextBlock x:Name="ModeSummaryDescription" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,5,0,0" /></StackPanel>
+                <Button x:Name="AddTargetsButton" Grid.Column="1" Content="{Binding [AddTargets]}" Click="OpenTargetPicker" VerticalAlignment="Center" Padding="14,9" AutomationProperties.Name="{Binding [AddTargets]}">
+                  <Button.ContextMenu><ContextMenu><MenuItem x:Name="AddFoldersMenuItem" Header="{Binding [ChooseFolder], Source={x:Static local:UiText.Current}}" Click="PickFolder" /><MenuItem x:Name="AddFilesMenuItem" Header="{Binding [ChooseFiles], Source={x:Static local:UiText.Current}}" Click="PickFiles" /></ContextMenu></Button.ContextMenu>
+                </Button>
+              </Grid>
+            </Border>
+            </Expander>
+            <StackPanel x:Name="ScannerSetupActionHost" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,10" />
+            <Border x:Name="ScanProgressCard" Grid.Row="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" Padding="14" Margin="0,0,0,10">
+              <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <local:ScanRing x:Name="ScanRadar" Margin="0,0,16,0" />
+                  <StackPanel Grid.Column="1" Margin="0,0,18,0" VerticalAlignment="Center">
+                    <DockPanel>
+                      <TextBlock x:Name="ScanElapsedText" DockPanel.Dock="Right" Text="00:00:00.0" FontFamily="Consolas" Foreground="{StaticResource Muted}" Margin="12,0,0,0" />
+                      <TextBlock x:Name="ScanStatus" Text="{Binding [Ready]}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                    </DockPanel>
+                    <TextBlock x:Name="TelemetryText" Text="{Binding [TelemetryZero]}" TextWrapping="Wrap" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0" />
+                  </StackPanel>
+                  <StackPanel x:Name="ScannerActionHost" Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
+                    <Button x:Name="CancelButton" Content="{Binding [Cancel]}" Click="CancelScan" IsEnabled="False" Margin="0,0,8,0" />
+                    <Button x:Name="ScanButton" Content="{Binding [StartScan]}" Click="StartScan" Background="#10B981" Foreground="#071A13" BorderBrush="#10B981" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Grid>
+                <Grid Grid.Row="1" Margin="0,12,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <ProgressBar x:Name="ScanProgressBar" Height="5" VerticalAlignment="Center" Foreground="{StaticResource Accent}" Background="#272B33" Minimum="0" Maximum="100" AutomationProperties.Name="{Binding [ScanActivity]}" />
+                  <TextBlock x:Name="ScanPercentText" Grid.Column="1" Text="{Binding Value, ElementName=ScanProgressBar, StringFormat={}{0:0}%}" VerticalAlignment="Center" Margin="12,0,16,0" FontSize="12" Foreground="{StaticResource Muted}">
+                    <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Style.Triggers><DataTrigger Binding="{Binding IsIndeterminate, ElementName=ScanProgressBar}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                  </TextBlock>
+                  <Border Grid.Column="2" Background="#2B2023" CornerRadius="14" Padding="12,6" Margin="8,0,0,0"><TextBlock x:Name="ThreatCountText" TextWrapping="NoWrap" Foreground="#F1949D" FontSize="12" /></Border>
+                  <Border Grid.Column="3" Background="#2B2720" CornerRadius="14" Padding="12,6" Margin="8,0,0,0"><TextBlock x:Name="SuspiciousCountText" TextWrapping="NoWrap" Foreground="#E7BB69" FontSize="12" /></Border>
+                  <Border Grid.Column="4" Background="#252932" CornerRadius="14" Padding="12,6" Margin="8,0,0,0"><TextBlock x:Name="ScannedCountText" TextWrapping="NoWrap" Foreground="#C7CCD5" FontSize="12" /></Border>
+                </Grid>
+              </Grid>
+            </Border>
+            <StackPanel x:Name="ResultFiltersBar" Grid.Row="3" Margin="0,2,0,12">
+              <DockPanel><CheckBox x:Name="ShowAllBox" Content="{Binding [ShowAll]}" DockPanel.Dock="Right" Checked="FilterChanged" Unchecked="FilterChanged" Margin="8,0,0,0" FontSize="11" /><StackPanel Orientation="Horizontal"><RadioButton x:Name="AllFindingsFilter" Style="{StaticResource FilterTab}" Content="{Binding [AllFindings]}" Tag="all" IsChecked="True" Checked="ResultFilterChanged" /><RadioButton x:Name="ThreatsFilter" Style="{StaticResource FilterTab}" Content="{Binding [ThreatsFilter]}" Tag="threats" Checked="ResultFilterChanged" /><RadioButton x:Name="SuspiciousFilter" Style="{StaticResource FilterTab}" Content="{Binding [SuspiciousFilter]}" Tag="suspicious" Checked="ResultFilterChanged" /><RadioButton x:Name="AccessIssuesFilter" Style="{StaticResource FilterTab}" Content="{Binding [AccessIssues]}" Tag="access" Visibility="Collapsed" Checked="ResultFilterChanged" /></StackPanel></DockPanel>
+            </StackPanel>
+            <Grid x:Name="ResultTablePanel" Grid.Row="4">
+              <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" Padding="0,3">
+                <DataGrid x:Name="ThreatGrid" LoadingRow="LoadResultFacts" SizeChanged="FitResultIdentityColumn" RowHeight="92" ColumnHeaderHeight="34" BorderThickness="0" AlternatingRowBackground="#191C22" CanUserReorderColumns="True" CanUserResizeColumns="True" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" ColumnHeaderStyle="{StaticResource StableColumnHeader}" PreviewMouseLeftButtonDown="BeginThreatGridClick" PreviewMouseMove="MoveThreatGridClick" MouseLeave="CancelThreatGridClick" PreviewMouseLeftButtonUp="InspectThreatGridRow" PreviewKeyDown="InspectThreatGridKey" AutomationProperties.Name="{Binding [Findings]}" AutomationProperties.HelpText="{Binding [ReorderColumnsHint]}" ToolTip="{Binding [ReorderColumnsHint]}">
+                  <DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="Cursor" Value="Hand" /><Setter Property="ToolTip" Value="{Binding [InspectRowHint], Source={x:Static local:UiText.Current}}" /><Setter Property="AutomationProperties.HelpText" Value="{Binding [InspectRowHint], Source={x:Static local:UiText.Current}}" /><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#252A32" /></Trigger></Style.Triggers></Style></DataGrid.RowStyle>
+                  <DataGrid.Resources>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="TextWrapping" Value="NoWrap" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="Transparent" /></Trigger></Style.Triggers></Style>
+                  </DataGrid.Resources>
+                  <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="{Binding [FileStatus], Source={x:Static local:UiText.Current}}" SortMemberPath="Result.Path" Width="300" MinWidth="280"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                      <Grid VerticalAlignment="Center" ToolTip="{Binding Evidence}"><Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <CheckBox x:Name="ResultSelectionBox" Style="{StaticResource ResultSelection}" IsChecked="{Binding IsActionSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanQuarantine}" Checked="ActionSelectionChanged" Unchecked="ActionSelectionChanged" AutomationProperties.Name="{Binding FileName}" />
+                        <Path x:Name="ResultSeverityIcon" Grid.Column="1" Data="{Binding VerdictIcon}" Stroke="{Binding ScoreColor}" StrokeThickness="1.4" Width="18" Height="18" VerticalAlignment="Center" HorizontalAlignment="Left" Stretch="Uniform" IsHitTestVisible="False" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                          <Button x:Name="InspectFileButton" Click="InspectFile" HorizontalContentAlignment="Stretch" Padding="0" MinHeight="24" ToolTip="{Binding DataContext[InspectFileHint], RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.Name="{Binding IdentityPath}">
+                            <Button.Template><ControlTemplate TargetType="Button"><Border x:Name="LinkBorder" BorderThickness="0,0,0,1" BorderBrush="Transparent" Background="Transparent"><ContentPresenter /></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="LinkBorder" Property="BorderBrush" Value="#10B981" /></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="LinkBorder" Property="BorderBrush" Value="White" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template>
+                            <TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" x:Name="ResultFileName" Text="{Binding FileName}" FontSize="16" FontWeight="SemiBold" ToolTip="{Binding IdentityPath}" />
+                          </Button>
+                          <TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding IdentityPath}" ToolTip="{Binding IdentityPath}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,5,0,0" />
+                          <TextBlock x:Name="ResultEvidenceText" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Evidence}" ToolTip="{Binding Evidence}" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,5,0,0" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="{Binding [FactSignature], Source={x:Static local:UiText.Current}}" Width="150" MinWidth="150"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel VerticalAlignment="Center"><Border x:Name="ResultSignerPill" Background="#242830" BorderBrush="#414854" BorderThickness="1" Padding="8,6" CornerRadius="12" HorizontalAlignment="Left" ToolTip="{Binding SignerDescription}"><TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding SignerLabel}" FontSize="11" Foreground="#C7CCD5" /></Border><TextBlock Text="{Binding AutorunLabel}" ToolTip="{Binding AutorunLabel}" FontSize="10" Foreground="{StaticResource Muted}" Margin="0,7,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" /></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="{Binding [Score], Source={x:Static local:UiText.Current}}" Width="100" MinWidth="100"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border x:Name="ResultRiskPill" Background="{Binding VerdictColor}" CornerRadius="12" Padding="10,6" HorizontalAlignment="Left" ToolTip="{Binding Verdict}"><TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding ScoreLabel}" Foreground="{Binding ScoreColor}" FontSize="14" FontWeight="SemiBold" /></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="{Binding [Action], Source={x:Static local:UiText.Current}}" Width="265" MinWidth="265"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel VerticalAlignment="Center"><StackPanel Orientation="Horizontal"><ComboBox x:Name="ResultActionBox" Width="112" MinHeight="34" FontSize="12" SelectedIndex="{Binding PendingAction, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding [Action], Source={x:Static local:UiText.Current}}"><ComboBoxItem Content="{Binding [QuarantineAction], Source={x:Static local:UiText.Current}}" /><ComboBoxItem Content="{Binding [SkipAction], Source={x:Static local:UiText.Current}}" /></ComboBox><Button x:Name="QuarantineResultButton" MinWidth="32" Click="ApplyRowAction" IsEnabled="{Binding CanApplyAction}" Padding="7,5" Margin="4,0" ToolTip="{Binding [ApplyAction], Source={x:Static local:UiText.Current}}" AutomationProperties.Name="{Binding [ApplyAction], Source={x:Static local:UiText.Current}}"><Path Width="14" Height="14" Data="M2,7 L6,11 13,3" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" IsHitTestVisible="False" /></Button><Button x:Name="ResultDetailsButton" Content="{Binding [Details], Source={x:Static local:UiText.Current}}" Click="InspectFile" FontSize="12" Padding="8,6" /></StackPanel><TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding State}" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,6,0,0"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Style.Triggers><DataTrigger Binding="{Binding HasDisposition}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                  </DataGrid.Columns>
+                </DataGrid>
+              </Border>
+              <TextBlock Text="{Binding [ResultsEmpty]}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="12" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding HasItems, ElementName=ThreatGrid}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+              <Border x:Name="AccessIssuesPanel" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" Padding="14" Visibility="Collapsed">
+                <DockPanel><StackPanel DockPanel.Dock="Top" Margin="0,0,0,12"><TextBlock Text="{Binding [AccessIssues]}" FontSize="18" FontWeight="SemiBold" /><TextBlock x:Name="AccessIssuesCount" Foreground="{StaticResource Muted}" Margin="0,6,0,0" /></StackPanel>
+                  <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0"><Button x:Name="RunAsAdminButton" IsEnabled="{Binding IsEnabled, ElementName=ScanButton}" Content="{Binding [RunAsAdministrator]}" Click="RunAsAdministrator" /><TextBlock Text="{Binding [AccessAdminHint]}" Foreground="{StaticResource Muted}" FontSize="11" VerticalAlignment="Center" Margin="12,6,0,0" /></WrapPanel>
+                  <DataGrid x:Name="AccessIssuesGrid" ColumnHeaderStyle="{StaticResource StableColumnHeader}" AutomationProperties.Name="{Binding [AccessIssues]}"><DataGrid.Columns>
+                    <DataGridTemplateColumn Header="{Binding [OriginalPath], Source={x:Static local:UiText.Current}}" SortMemberPath="Path" Width="2*" MinWidth="200"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel VerticalAlignment="Center" Margin="0,5"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Style="{StaticResource VaultCellText}" /><TextBlock Text="{Binding Path}" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,4,0,0" Style="{StaticResource VaultCellText}" /></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    <DataGridTextColumn Header="{Binding [AccessStatus], Source={x:Static local:UiText.Current}}" Binding="{Binding Status}" Width="130" MinWidth="130" ElementStyle="{StaticResource VaultCellText}" />
+                    <DataGridTextColumn Header="{Binding [AccessReason], Source={x:Static local:UiText.Current}}" Binding="{Binding Reason}" Width="3*" MinWidth="240"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="FontSize" Value="12" /><Setter Property="ToolTip" Value="{Binding Reason}" /></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                  </DataGrid.Columns></DataGrid>
+                </DockPanel>
+              </Border>
+            </Grid>
+            <Border x:Name="ResultActionsBar" Grid.Row="5" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" Padding="14" Margin="0,16,0,0">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Button x:Name="ExportButton" Content="{Binding [ExportReport]}" IsEnabled="False" Click="ExportReport" />
+                <TextBlock x:Name="ResultSummary" Grid.Column="1" Text="{Binding [UnchangedNotice]}" Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Margin="14,0" />
+                <Button x:Name="ApplyActionsButton" Grid.Column="2" Content="{Binding [ApplyActions]}" Click="ApplySelectedActions" IsEnabled="False" Background="#10B981" Foreground="#071A13" />
+              </Grid>
+            </Border>
+          </Grid>
+        </TabItem>
+        <TabItem Header="{Binding [TabVault]}">
+          <Grid x:Name="VaultPanel">
+          <Grid x:Name="VaultInventory">
+            <Grid.Style>
+              <Style TargetType="Grid">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Visibility, ElementName=InspectorDrawer}" Value="Visible">
+                    <Setter Property="Visibility" Value="Hidden" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Grid.Style>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,18"><Button x:Name="RefreshVaultButton" DockPanel.Dock="Right" Content="{Binding [RefreshVault]}" Click="RefreshVault" VerticalAlignment="Top" Margin="16,0,0,0" /><StackPanel><TextBlock Text="{Binding [VaultTitle]}" AutomationProperties.HeadingLevel="Level1" FontSize="23" FontWeight="SemiBold" /><TextBlock Text="{Binding [VaultDescription]}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" /><TextBlock x:Name="VaultInventoryText" Foreground="{StaticResource Accent}" FontSize="12" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite" /></StackPanel></DockPanel>
+            <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" Padding="0,3"><Grid>
+            <DataGrid x:Name="VaultGrid" BorderThickness="0" SizeChanged="FitVaultIdentityColumn" RowHeight="58" CanUserReorderColumns="True" CanUserResizeColumns="True" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" ColumnHeaderStyle="{StaticResource StableColumnHeader}" SelectionChanged="VaultSelectionChanged" AutomationProperties.Name="{Binding [VaultTitle]}" AutomationProperties.HelpText="{Binding [ReorderColumnsHint]}" ToolTip="{Binding [ReorderColumnsHint]}"><DataGrid.Columns>
+                <!-- Keep the exact timestamp and all six fields visible at MinWidth.
+                     FitVaultIdentityColumn assigns the remaining space to the path;
+                     explicit user resizing can still overflow and scroll. -->
+                <DataGridTextColumn Header="{Binding [QuarantineTime], Source={x:Static local:UiText.Current}}" Binding="{Binding Timestamp}" SortMemberPath="QuarantinedAtUnixMs" Width="205" MinWidth="205" ElementStyle="{StaticResource VaultCellText}" />
+                <DataGridTemplateColumn Header="{Binding [OriginalPath], Source={x:Static local:UiText.Current}}" SortMemberPath="OriginalPath" Width="200" MinWidth="160">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="VaultItemName" Text="{Binding OriginalPath, Converter={StaticResource VaultFileName}}" FontWeight="SemiBold" Style="{StaticResource VaultCellText}" />
+                        <TextBlock x:Name="VaultItemPath" Text="{Binding OriginalPath}" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,4,0,0" Style="{StaticResource VaultCellText}" />
+                      </StackPanel>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding OriginalPath}" Value="">
+                          <Setter TargetName="VaultItemName" Property="Text" Value="{Binding File, Converter={StaticResource VaultFileName}}" />
+                          <Setter TargetName="VaultItemPath" Property="Text" Value="{Binding [VaultContainer], Source={x:Static local:UiText.Current}}" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="{Binding [Score], Source={x:Static local:UiText.Current}}" Binding="{Binding ReviewedScore, TargetNullValue=—}" Width="80" MinWidth="80" ElementStyle="{StaticResource VaultCellText}" />
+                <DataGridTextColumn Header="SHA-256" Binding="{Binding Sha256}" Width="100" MinWidth="100" ElementStyle="{StaticResource VaultCellText}" />
+                <DataGridTemplateColumn Header="{Binding [Bytes], Source={x:Static local:UiText.Current}}" SortMemberPath="Size" Width="110" MinWidth="110">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <TextBlock x:Name="VaultItemSize" Text="—" Style="{StaticResource VaultCellText}" />
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Error}" Value="{x:Null}"><Setter TargetName="VaultItemSize" Property="Text" Value="{Binding Size}" /></DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="{Binding [VaultStatus], Source={x:Static local:UiText.Current}}" Width="115" MinWidth="115">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <Border Background="#23262E" CornerRadius="4" Padding="6,5" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <TextBlock x:Name="VaultItemStatus" FontSize="12" Foreground="{StaticResource Warning}" Text="{Binding [VaultUnverified], Source={x:Static local:UiText.Current}}" ToolTip="{Binding [InspectionFailed], Source={x:Static local:UiText.Current}}" />
+                      </Border>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Error}" Value="{x:Null}">
+                          <Setter TargetName="VaultItemStatus" Property="Foreground" Value="{StaticResource Accent}" />
+                          <Setter TargetName="VaultItemStatus" Property="Text" Value="{Binding [ContainedStatus], Source={x:Static local:UiText.Current}}" />
+                          <Setter TargetName="VaultItemStatus" Property="ToolTip" Value="{x:Null}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding PayloadHashMismatch}" Value="True">
+                          <Setter TargetName="VaultItemStatus" Property="Text" Value="{Binding [VaultHashError], Source={x:Static local:UiText.Current}}" />
+                          <Setter TargetName="VaultItemStatus" Property="ToolTip" Value="{Binding [VaultHashMismatch], Source={x:Static local:UiText.Current}}" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns></DataGrid>
+              <StackPanel x:Name="VaultEmptyPanel" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                <Path Data="M1,2 H31 V8 H1 Z M4,8 V28 H28 V8 M12,15 H20" Stroke="{StaticResource Muted}" StrokeThickness="1.6" StrokeLineJoin="Round" HorizontalAlignment="Center" />
+                <TextBlock x:Name="VaultEmptyText" Text="{Binding [VaultEmpty]}" TextAlignment="Center" FontSize="17" FontWeight="SemiBold" Margin="0,14,0,6" />
+                <TextBlock Text="{Binding [VaultEmptyHint]}" TextAlignment="Center" Foreground="{StaticResource Muted}" />
+              </StackPanel>
+            </Grid></Border>
+            <StackPanel x:Name="VaultActions" Grid.Row="2" Margin="0,16,0,0"><TextBlock Text="{Binding [RestoreNotice]}" Foreground="{StaticResource Muted}" Margin="0,0,0,12" /><WrapPanel><Button x:Name="InspectVaultButton" Content="{Binding [InspectSelected]}" Click="InspectSelectedVault" Margin="0,0,10,0" /><Button x:Name="RestoreVaultButton" Content="{Binding [RestoreSelected]}" Click="RestoreItem" Margin="0,0,10,0" /><Button x:Name="DeleteVaultButton" Content="{Binding [DeleteForever]}" Click="DeleteItem" Background="#2B2023" Foreground="#F1949D" /></WrapPanel></StackPanel>
+          </Grid>
+          <local:VaultInspector x:Name="InspectorDrawer" Visibility="Collapsed" CloseRequested="CloseInspector" />
+          </Grid>
+        </TabItem>
+        <TabItem Header="{Binding [TabSettings]}">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <Grid.Resources>
+              <Style x:Key="SettingsCard" TargetType="Border" BasedOn="{StaticResource DiagnosticCard}">
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Padding" Value="16" />
+              </Style>
+              <Style x:Key="SettingsSection" TargetType="StackPanel">
+                <Setter Property="Grid.Row" Value="1" />
+                <Setter Property="Margin" Value="0,16,0,0" />
+              </Style>
+              <Style x:Key="SettingsDivider" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource Line}" />
+                <Setter Property="Height" Value="1" />
+                <Setter Property="Margin" Value="0,0,0,14" />
+              </Style>
+              <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                <Setter Property="BorderBrush" Value="#414956" />
+                <Setter Property="MinHeight" Value="37" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6">
+                        <ScrollViewer x:Name="PART_ContentHost" />
+                      </Border>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#68717D" /></Trigger>
+                  <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
+                  <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+                </Style.Triggers>
+              </Style>
+              <Style x:Key="SettingsHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Setter Property="FontSize" Value="17" /><Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Margin" Value="0,0,0,18" />
+                <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+              </Style>
+              <Style x:Key="SettingsHint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="FontSize" Value="12" />
+                <Setter Property="Margin" Value="0,6,0,0" />
+              </Style>
+              <Style x:Key="SettingsError" TargetType="TextBlock" BasedOn="{StaticResource SettingsHint}">
+                <Setter Property="Foreground" Value="{StaticResource Warning}" />
+                <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+                <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
+              </Style>
+              <Style TargetType="Label">
+                <Setter Property="Foreground" Value="#F1F3F5" /><Setter Property="Padding" Value="0,0,0,6" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+              </Style>
+              <DataTemplate x:Key="SettingsOption"><TextBlock Text="{Binding}" /></DataTemplate>
+            </Grid.Resources>
+            <StackPanel Margin="0,0,0,18">
+              <TextBlock Text="{Binding [SettingsTitle]}" FontSize="23" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1" />
+              <TextBlock Text="{Binding [SettingsDescription]}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding [SettingsTitle]}">
+              <Grid x:Name="SettingsCards" Grid.IsSharedSizeScope="True" VerticalAlignment="Top" TextBoxBase.TextChanged="SettingEdited" PasswordBox.PasswordChanged="SettingEdited" ToggleButton.Unchecked="SettingEdited">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="16" /><ColumnDefinition /><ColumnDefinition Width="16" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                <Border x:Name="SettingsGeneralCard" Style="{StaticResource SettingsCard}" AutomationProperties.Name="{Binding [SettingsGeneral]}">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="SettingsTop" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="{Binding [SettingsGeneral]}" Style="{StaticResource SettingsHeading}" />
+                      <Label Target="{Binding ElementName=LanguageBox}"><TextBlock x:Name="LanguageLabelText" Text="{Binding [LanguageLabel]}" /></Label>
+                      <ComboBox x:Name="LanguageBox" SelectionChanged="LanguageChanged" AutomationProperties.Name="{Binding [LanguageLabel]}">
+                        <ComboBoxItem Content="Русский" Tag="ru" /><ComboBoxItem Content="English" Tag="en" />
+                      </ComboBox>
+                      <Label Target="{Binding ElementName=ThreadsBox}" Margin="0,18,0,0"><TextBlock Text="{Binding [ThreadsLabel]}" /></Label>
+                      <TextBox x:Name="ThreadsBox" Text="2" AutomationProperties.Name="{Binding [ThreadsLabel]}" AutomationProperties.HelpText="{Binding [SettingsThreadsHint]}" />
+                      <TextBlock Style="{StaticResource SettingsError}" Text="{Binding (AutomationProperties.ItemStatus), ElementName=ThreadsBox}" />
+                      <TextBlock Text="{Binding [SettingsThreadsHint]}" Style="{StaticResource SettingsHint}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource SettingsSection}">
+                      <Border Style="{StaticResource SettingsDivider}" />
+                      <Label Target="{Binding ElementName=MaxSizeBox}"><TextBlock Text="{Binding [MaxSizeLabel]}" /></Label>
+                      <TextBox x:Name="MaxSizeBox" Text="100" AutomationProperties.Name="{Binding [MaxSizeLabel]}" AutomationProperties.HelpText="{Binding [SettingsSizeHint]}" />
+                      <TextBlock Style="{StaticResource SettingsError}" Text="{Binding (AutomationProperties.ItemStatus), ElementName=MaxSizeBox}" />
+                      <TextBlock Text="{Binding [SettingsSizeHint]}" Style="{StaticResource SettingsHint}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border x:Name="SettingsRulesCard" Grid.Column="2" Style="{StaticResource SettingsCard}" AutomationProperties.Name="{Binding [SettingsRules]}">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="SettingsTop" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="{Binding [SettingsRules]}" Style="{StaticResource SettingsHeading}" />
+                      <CheckBox x:Name="ForgeBox" Content="{Binding [ForgeOption]}" ContentTemplate="{StaticResource SettingsOption}" Margin="0" AutomationProperties.HelpText="{Binding [ForgeDescription]}" />
+                      <TextBlock Text="{Binding [ForgeDescription]}" Style="{StaticResource SettingsHint}" />
+                      <CheckBox x:Name="AiBox" Content="{Binding [LocalRulesOption]}" ContentTemplate="{StaticResource SettingsOption}" Checked="LocalRulesChanged" Unchecked="LocalRulesChanged" Margin="0,18,0,7" AutomationProperties.HelpText="{Binding [LocalRulesPath]}" />
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBox x:Name="AiPathBox" IsEnabled="False" AutomationProperties.Name="{Binding [LocalRulesPath]}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                        <Button x:Name="ChooseRuleFileButton" Grid.Column="1" IsEnabled="False" Content="{Binding [BrowseRules]}" AutomationProperties.Name="{Binding [ChooseRuleFile]}" ToolTip="{Binding [ChooseRuleFile]}" Click="PickLocalRules" Margin="8,0,0,0" />
+                      </Grid>
+                      <TextBlock Style="{StaticResource SettingsError}" Text="{Binding (AutomationProperties.ItemStatus), ElementName=AiPathBox}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource SettingsSection}">
+                      <Border Style="{StaticResource SettingsDivider}" />
+                      <Label Target="{Binding ElementName=ExclusionsBox}"><TextBlock Text="{Binding [ExclusionsLabel]}" /></Label>
+                      <TextBox x:Name="ExclusionsBox" AcceptsReturn="True" Height="74" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{Binding [ExclusionsLabel]}" AutomationProperties.HelpText="{Binding [ExclusionsDescription]}" />
+                      <TextBlock Style="{StaticResource SettingsError}" Text="{Binding (AutomationProperties.ItemStatus), ElementName=ExclusionsBox}" />
+                      <Button x:Name="AddExclusionsButton" Content="{Binding [AddExclusion]}" Click="OpenTargetPicker" Margin="0,8,0,0" AutomationProperties.Name="{Binding [AddExclusion]}">
+                        <Button.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem x:Name="ExcludeFoldersMenuItem" Tag="folders" Header="{Binding [ChooseFolder], Source={x:Static local:UiText.Current}}" Click="PickExclusions" />
+                            <MenuItem x:Name="ExcludeFilesMenuItem" Tag="files" Header="{Binding [ChooseFiles], Source={x:Static local:UiText.Current}}" Click="PickExclusions" />
+                          </ContextMenu>
+                        </Button.ContextMenu>
+                      </Button>
+                      <TextBlock Text="{Binding [ExclusionsDescription]}" Style="{StaticResource SettingsHint}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border x:Name="SettingsAccessCard" Grid.Column="4" Style="{StaticResource SettingsCard}" AutomationProperties.Name="{Binding [SettingsAccess]}">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="SettingsTop" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="{Binding [SettingsAccess]}" Style="{StaticResource SettingsHeading}" />
+                      <Label Target="{Binding ElementName=VirusTotalKeyBox}"><TextBlock Text="{Binding [VirusTotalKeyLabel]}" /></Label>
+                      <PasswordBox x:Name="VirusTotalKeyBox" MaxLength="128" Padding="10,4" AutomationProperties.Name="{Binding [VirusTotalKeyLabel]}" AutomationProperties.HelpText="{Binding [VirusTotalHashOnly]}" />
+                      <TextBlock Style="{StaticResource SettingsError}" Text="{Binding (AutomationProperties.ItemStatus), ElementName=VirusTotalKeyBox}" />
+                      <TextBlock Text="{Binding [VirusTotalHashOnly]}" Style="{StaticResource SettingsHint}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource SettingsSection}">
+                      <Border Style="{StaticResource SettingsDivider}" />
+                      <TextBlock Text="{Binding [PermissionsLabel]}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding [PermissionsHint]}" Style="{StaticResource SettingsHint}" />
+                      <Button x:Name="SettingsAdminButton" IsEnabled="{Binding IsEnabled, ElementName=ScanButton}" Click="RunAsAdministrator" AutomationProperties.Name="{Binding [RunAsAdministrator]}" Margin="0,12,0,0">
+                        <TextBlock Text="{Binding [RunAsAdministrator]}" TextAlignment="Center" />
+                      </Button>
+                      <TextBlock x:Name="HardeningText" Style="{StaticResource SettingsHint}" Margin="0,14,0,0" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </Grid>
+            </ScrollViewer>
+            <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,14,0,0">
+              <Button x:Name="SaveSettingsButton" Content="{Binding [SaveSettings]}" Click="SaveSettings" HorizontalAlignment="Left" Background="#10B981" Foreground="#071A13" />
+            </Border>
+          </Grid>
+        </TabItem>
+        <TabItem Header="{Binding [TabHelp]}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel MaxWidth="850" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding [HelpTitle]}" AutomationProperties.HeadingLevel="Level1" FontSize="23" FontWeight="SemiBold" Margin="0,0,0,12" /><TextBlock Text="{Binding [HelpIntro]}" Foreground="{StaticResource Muted}" Margin="0,0,0,20" />
+            <TextBlock x:Name="ModesHelpTitleText" Text="{Binding [ModesHelpTitle]}" AutomationProperties.HeadingLevel="Level2" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" /><TextBlock Text="{Binding [QuickHelp]}" Margin="0,0,0,8" /><TextBlock Text="{Binding [FullHelp]}" Margin="0,0,0,8" /><TextBlock Text="{Binding [CustomHelp]}" Margin="0,0,0,8" /><TextBlock Text="{Binding [DeepHelp]}" Margin="0,0,0,18" />
+            <TextBlock Text="{Binding [SettingsHelpTitle]}" AutomationProperties.HeadingLevel="Level2" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" /><TextBlock Text="{Binding [ThreadsHelp]}" Margin="0,0,0,7" /><TextBlock Text="{Binding [SizeHelp]}" Margin="0,0,0,7" /><TextBlock Text="{Binding [ForgeHelp]}" Margin="0,0,0,7" /><TextBlock Text="{Binding [ExclusionsHelp]}" Margin="0,0,0,7" /><TextBlock Text="{Binding [HardeningHelp]}" Margin="0,0,0,7" /><TextBlock Text="{Binding [ScoreHelp]}" Margin="0,0,0,18" />
+            <TextBlock Text="{Binding [VaultHelpTitle]}" AutomationProperties.HeadingLevel="Level2" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" /><TextBlock Text="{Binding [VaultHelp]}" Margin="0,0,0,14" />
+            <Button Content="{Binding [ViewEula]}" Click="ViewEula" HorizontalAlignment="Left" />
+          </StackPanel></ScrollViewer>
+        </TabItem>
+        <TabItem Header="{Binding [NavDiagnostics]}">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <StackPanel Margin="0,0,0,16"><TextBlock Text="{Binding [DiagnosticsTitle]}" AutomationProperties.HeadingLevel="Level1" FontSize="23" FontWeight="SemiBold" /><TextBlock Text="{Binding [DiagnosticsDescription]}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" /></StackPanel>
+            <Border Grid.Row="1" Background="{StaticResource Panel}" CornerRadius="8" Padding="14" Margin="0,0,0,16">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,14,0"><TextBlock x:Name="DiagnosticsStatus" Text="{Binding [DiagnosticsReady]}" AutomationProperties.LiveSetting="Polite" /><ProgressBar x:Name="DiagnosticsProgress" Height="4" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.Name="{Binding [DiagnosticsRunning]}" /></StackPanel>
+                <Button x:Name="CancelAuditButton" Grid.Column="1" Content="{Binding [Cancel]}" Click="CancelAudit" IsEnabled="False" Margin="0,0,8,0" /><Button x:Name="AuditSystemButton" Grid.Column="2" Content="{Binding [AuditSystem]}" Click="AuditSystem" Background="#10B981" Foreground="#071A13" />
+              </Grid>
+            </Border>
+            <ScrollViewer x:Name="SystemOverview" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <UniformGrid Columns="2" Margin="0,0,-14,0">
+                <Button x:Name="HostsTile" Style="{StaticResource SystemTile}" Tag="hosts" Click="ShowSystemDetail" AutomationProperties.Name="{Binding [HostsTileTitle]}" AutomationProperties.HelpText="{Binding [HostsTileDescription]}" AutomationProperties.ItemStatus="{Binding Text, ElementName=HostsTileStatus}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions><StackPanel Orientation="Horizontal"><Path x:Name="HostsTileIcon" Style="{StaticResource SystemTileIcon}" Data="M4,1 L15,1 21,7 21,23 4,23 Z M15,1 L15,7 21,7 M8,12 L17,12 M8,16 L17,16 M8,20 L14,20" /><TextBlock Text="{Binding [HostsTileTitle]}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel><TextBlock Grid.Row="1" Text="{Binding [HostsTileDescription]}" VerticalAlignment="Top" Foreground="{StaticResource Muted}" Margin="0,14,0,20" /><Border Grid.Row="2" Style="{StaticResource SystemTileFooter}"><StackPanel Orientation="Horizontal"><Ellipse x:Name="HostsTileDot" Width="7" Height="7" Fill="{StaticResource Muted}" Margin="0,0,9,0" /><TextBlock x:Name="HostsTileStatus" Text="{Binding [DiagnosticsNotChecked]}" FontSize="12" /></StackPanel></Border></Grid></Button>
+                <Button x:Name="ToolsTile" Style="{StaticResource SystemTile}" Tag="tools" Click="ShowSystemDetail" AutomationProperties.Name="{Binding [ToolsTileTitle]}" AutomationProperties.HelpText="{Binding [ToolsTileDescription]}" AutomationProperties.ItemStatus="{Binding Text, ElementName=ToolsTileStatus}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions><StackPanel Orientation="Horizontal"><Path x:Name="ToolsTileIcon" Style="{StaticResource SystemTileIcon}" Data="M14,2 A6,6 0 0 0 8,10 L1,17 A3,3 0 0 0 5,21 L12,14 A6,6 0 0 0 20,8 L16,12 12,8 16,4 Z" /><TextBlock Text="{Binding [ToolsTileTitle]}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel><TextBlock Grid.Row="1" Text="{Binding [ToolsTileDescription]}" VerticalAlignment="Top" Foreground="{StaticResource Muted}" Margin="0,14,0,20" /><Border Grid.Row="2" Style="{StaticResource SystemTileFooter}"><StackPanel Orientation="Horizontal"><Ellipse x:Name="ToolsTileDot" Width="7" Height="7" Fill="{StaticResource Muted}" Margin="0,0,9,0" /><TextBlock x:Name="ToolsTileStatus" Text="{Binding [DiagnosticsNotChecked]}" FontSize="12" /></StackPanel></Border></Grid></Button>
+                <Button x:Name="EnvironmentTile" Style="{StaticResource SystemTile}" Tag="environment" Click="ShowSystemDetail" AutomationProperties.Name="{Binding [EnvironmentTileTitle]}" AutomationProperties.HelpText="{Binding [EnvironmentTileDescription]}" AutomationProperties.ItemStatus="{Binding Text, ElementName=EnvironmentTileStatus}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions><StackPanel Orientation="Horizontal"><Path x:Name="EnvironmentTileIcon" Style="{StaticResource SystemTileIcon}" Data="M2,3 L22,3 22,21 2,21 Z M6,8 L10,12 6,16 M13,16 L18,16" /><TextBlock Text="{Binding [EnvironmentTileTitle]}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel><TextBlock Grid.Row="1" Text="{Binding [EnvironmentTileDescription]}" VerticalAlignment="Top" Foreground="{StaticResource Muted}" Margin="0,14,0,20" /><Border Grid.Row="2" Style="{StaticResource SystemTileFooter}"><StackPanel Orientation="Horizontal"><Ellipse x:Name="EnvironmentTileDot" Width="7" Height="7" Fill="{StaticResource Muted}" Margin="0,0,9,0" /><TextBlock x:Name="EnvironmentTileStatus" Text="{Binding [DiagnosticsNotChecked]}" FontSize="12" /></StackPanel></Border></Grid></Button>
+                <Button x:Name="NetworkTile" Style="{StaticResource SystemTile}" Tag="network" Click="ShowSystemDetail" AutomationProperties.Name="{Binding [NetworkTileTitle]}" AutomationProperties.HelpText="{Binding [NetworkTileDescription]}" AutomationProperties.ItemStatus="{Binding Text, ElementName=NetworkTileStatus}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions><StackPanel Orientation="Horizontal"><Path x:Name="NetworkTileIcon" Style="{StaticResource SystemTileIcon}" Data="M9,1 L15,1 15,7 9,7 Z M1,17 L7,17 7,23 1,23 Z M17,17 L23,17 23,23 17,23 Z M12,7 L12,12 M4,17 L4,12 20,12 20,17" /><TextBlock Text="{Binding [NetworkTileTitle]}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel><TextBlock Grid.Row="1" Text="{Binding [NetworkTileDescription]}" Foreground="{StaticResource Muted}" Margin="0,14,0,20" /><Border Grid.Row="2" Style="{StaticResource SystemTileFooter}"><StackPanel Orientation="Horizontal"><Ellipse x:Name="NetworkTileDot" Width="7" Height="7" Fill="{StaticResource Muted}" Margin="0,0,9,0" /><TextBlock x:Name="NetworkTileStatus" Text="{Binding [DiagnosticsNotChecked]}" FontSize="12" /></StackPanel></Border></Grid></Button>
+              </UniformGrid>
+            </ScrollViewer>
+            <DockPanel x:Name="SystemDetailPanel" Grid.Row="2" Visibility="Collapsed" PreviewKeyDown="SystemDetailKeyDown">
+              <Button x:Name="BackToSystemButton" DockPanel.Dock="Top" Style="{StaticResource BackNavigationButton}" Content="{Binding [BackToSystem]}" Click="BackToSystem" Margin="0,0,0,14" />
+              <ScrollViewer x:Name="DiagnosticsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                <Border x:Name="HostsDiagnosticCard" Style="{StaticResource DiagnosticCard}">
+                  <StackPanel>
+                    <DockPanel>
+                      <Path x:Name="HostsDetailIcon" DockPanel.Dock="Left" Style="{StaticResource SystemTileIcon}" Data="{Binding Data, ElementName=HostsTileIcon}" />
+                      <TextBlock Text="{Binding [HostsTitle]}" AutomationProperties.HeadingLevel="Level2" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock x:Name="HostsStatus" Text="{Binding [DiagnosticsNotChecked]}" Foreground="{StaticResource Muted}" Margin="0,12,0,0" />
+                    <TextBlock x:Name="HostsDetails" Text="{Binding [DiagnosticsNotCheckedDetail]}" Margin="0,8,0,0" />
+                    <Expander x:Name="HostsDisclosure" Style="{StaticResource RegistryDisclosure}" Header="{Binding [HostsEvidence]}">
+                      <TextBox x:Name="HostsEvidence" Style="{StaticResource DiagnosticEvidence}" Height="180" AutomationProperties.Name="{Binding [HostsEvidence]}" />
+                    </Expander>
+                    <WrapPanel Margin="0,14,0,0">
+                      <Button x:Name="HostsRestoreDefaultsButton" IsEnabled="{Binding IsEnabled, ElementName=ScanButton}" Content="{Binding [RestoreDefaults]}" Tag="hosts" Click="RestoreSystemDefaults" Margin="0,0,8,0" />
+                      <Button x:Name="HostsEditButton" IsEnabled="{Binding IsEnabled, ElementName=ScanButton}" Content="{Binding [EditSetting]}" Tag="hosts" Click="EditSystemSetting" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+                <Border x:Name="TaskManagerDiagnosticCard" Style="{StaticResource ToolCard}">
+                  <StackPanel>
+                    <DockPanel>
+                      <Button x:Name="TaskManagerRestoreDefaultsButton" Style="{StaticResource RestoreAccessButton}" Tag="task-manager" AutomationProperties.HelpText="{Binding [TaskManagerTitle]}" />
+                      <StackPanel>
+                        <DockPanel>
+                          <Path x:Name="TaskManagerDetailIcon" DockPanel.Dock="Left" Style="{StaticResource SystemTileIcon}" Data="{Binding Data, ElementName=ToolsTileIcon}" />
+                          <TextBlock Text="{Binding [TaskManagerTitle]}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+                        </DockPanel>
+                        <TextBlock x:Name="TaskManagerStatus" Style="{StaticResource ToolStatus}" />
+                      </StackPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="TaskManagerDetails" Style="{StaticResource ToolDetails}" />
+                    <Expander x:Name="TaskManagerRegistryExpander" Style="{StaticResource RegistryDisclosure}" AutomationProperties.HelpText="{Binding [TaskManagerTitle]}">
+                      <TextBox x:Name="TaskManagerEvidence" Style="{StaticResource DiagnosticEvidence}" AutomationProperties.Name="{Binding [RegistryEvidence]}" />
+                    </Expander>
+                  </StackPanel>
+                </Border>
+                <Border x:Name="RegistryEditorDiagnosticCard" Style="{StaticResource ToolCard}">
+                  <StackPanel>
+                    <DockPanel>
+                      <Button x:Name="RegistryEditorRestoreDefaultsButton" Style="{StaticResource RestoreAccessButton}" Tag="registry-editor" AutomationProperties.HelpText="{Binding [RegistryEditorTitle]}" />
+                      <StackPanel>
+                        <DockPanel>
+                          <Path x:Name="RegistryEditorDetailIcon" DockPanel.Dock="Left" Style="{StaticResource SystemTileIcon}" Data="{Binding Data, ElementName=ToolsTileIcon}" />
+                          <TextBlock Text="{Binding [RegistryEditorTitle]}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+                        </DockPanel>
+                        <TextBlock x:Name="RegistryEditorStatus" Style="{StaticResource ToolStatus}" />
+                      </StackPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="RegistryEditorDetails" Style="{StaticResource ToolDetails}" />
+                    <Expander x:Name="RegistryEditorRegistryExpander" Style="{StaticResource RegistryDisclosure}" AutomationProperties.HelpText="{Binding [RegistryEditorTitle]}">
+                      <TextBox x:Name="RegistryEditorEvidence" Style="{StaticResource DiagnosticEvidence}" AutomationProperties.Name="{Binding [RegistryEvidence]}" />
+                    </Expander>
+                  </StackPanel>
+                </Border>
+                <Border x:Name="CommandPromptDiagnosticCard" Style="{StaticResource ToolCard}">
+                  <StackPanel>
+                    <DockPanel>
+                      <Button x:Name="CommandPromptRestoreDefaultsButton" Style="{StaticResource RestoreAccessButton}" Tag="command-prompt" AutomationProperties.HelpText="{Binding [CommandPromptTitle]}" />
+                      <StackPanel>
+                        <DockPanel>
+                          <Path x:Name="CommandPromptDetailIcon" DockPanel.Dock="Left" Style="{StaticResource SystemTileIcon}" Data="{Binding Data, ElementName=ToolsTileIcon}" />
+                          <TextBlock Text="{Binding [CommandPromptTitle]}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+                        </DockPanel>
+                        <TextBlock x:Name="CommandPromptStatus" Style="{StaticResource ToolStatus}" />
+                      </StackPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="CommandPromptDetails" Style="{StaticResource ToolDetails}" />
+                    <Expander x:Name="CommandPromptRegistryExpander" Style="{StaticResource RegistryDisclosure}" AutomationProperties.HelpText="{Binding [CommandPromptTitle]}">
+                      <TextBox x:Name="CommandPromptEvidence" Style="{StaticResource DiagnosticEvidence}" AutomationProperties.Name="{Binding [RegistryEvidence]}" />
+                    </Expander>
+                  </StackPanel>
+                </Border>
+                <Border x:Name="EnvironmentDiagnosticCard" Style="{StaticResource DiagnosticCard}"><StackPanel><DockPanel><Path x:Name="EnvironmentDetailIcon" DockPanel.Dock="Left" Style="{StaticResource SystemTileIcon}" Data="{Binding Data, ElementName=EnvironmentTileIcon}" /><TextBlock Text="{Binding [PowerShellTitle]}" AutomationProperties.HeadingLevel="Level2" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" /></DockPanel><TextBlock Text="{Binding [ProcessesScopeNotice]}" Foreground="{StaticResource Muted}" Margin="0,12,0,0" /><Button x:Name="ReviewProcessFilesButton" Content="{Binding [ReviewProcessFiles]}" Click="ReviewProcessFiles" HorizontalAlignment="Left" Margin="0,12,0,6" /><TextBlock x:Name="PowerShellStatus" Text="{Binding [DiagnosticsNotChecked]}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" /><TextBlock x:Name="PowerShellDetails" Text="{Binding [DiagnosticsNotCheckedDetail]}" Margin="0,8,0,0" /><TextBox x:Name="PowerShellEvidence" Style="{StaticResource DiagnosticEvidence}" Height="180" AutomationProperties.Name="{Binding [PowerShellTitle]}" /></StackPanel></Border>
+                <Border x:Name="NetworkDiagnosticCard" Style="{StaticResource DiagnosticCard}"><StackPanel>
+                <DockPanel>
+                  <Button x:Name="ExportNetworkLogButton" DockPanel.Dock="Right" Content="{Binding [ExportNetworkLog]}" Click="ExportNetworkLog" IsEnabled="False" />
+                  <Button x:Name="RefreshNetworkButton" DockPanel.Dock="Right" Content="{Binding [RefreshNetwork]}" Click="AuditSystem" Margin="0,0,10,0" IsEnabled="{Binding IsEnabled, ElementName=AuditSystemButton}" />
+                  <Path x:Name="NetworkDetailIcon" DockPanel.Dock="Left" Style="{StaticResource SystemTileIcon}" Data="{Binding Data, ElementName=NetworkTileIcon}" />
+                  <TextBlock Text="{Binding [NetworkTileTitle]}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+                <WrapPanel Margin="0,8,0,0">
+                  <TextBlock x:Name="NetworkStatus" Text="{Binding [DiagnosticsNotChecked]}" Margin="0,0,14,0" />
+                  <TextBlock x:Name="NetworkDetails" Text="{Binding [DiagnosticsNotCheckedDetail]}" Foreground="{StaticResource Muted}" />
+                </WrapPanel>
+                <DockPanel Margin="0,12,0,0">
+                  <CheckBox DockPanel.Dock="Right" Margin="14,0,0,0" VerticalAlignment="Center" x:Name="NetworkActiveOnlyBox" Content="{Binding [NetworkActiveOnly]}" Checked="NetworkActiveOnlyChanged" Unchecked="NetworkActiveOnlyChanged" AutomationProperties.Name="{Binding [NetworkActiveOnly]}" />
+                  <Grid>
+                    <TextBox x:Name="NetworkSearchBox" TextChanged="NetworkSearchChanged" MaxLength="256" AutomationProperties.Name="{Binding [NetworkSearch]}" ToolTip="{Binding [NetworkSearch]}" />
+                    <TextBlock Text="{Binding [NetworkSearch]}" Foreground="{StaticResource Muted}" FontSize="12" Margin="10,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                          <Setter Property="Visibility" Value="Collapsed" />
+                          <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=NetworkSearchBox}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </Grid>
+                </DockPanel>
+                <DockPanel Margin="0,10,0,6">
+                  <TextBlock x:Name="NetworkCountText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+                  <TextBlock x:Name="NetworkOwnersLabel" Text="{Binding [NetworkTopProcesses]}" Foreground="{StaticResource Muted}" FontSize="12" />
+                </DockPanel>
+                <ItemsControl x:Name="NetworkTopProcesses">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="5"
+                              Margin="0,0,8,6" Padding="9,5" MaxWidth="236" ToolTip="{Binding Label}">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="9,0,0,0" />
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding ProcessId, StringFormat=PID {0}}" FontSize="12" Foreground="{StaticResource Muted}" Margin="8,0,0,0" />
+                          <TextBlock Text="{Binding ProcessName}" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid Margin="0,8,0,0">
+                <DataGrid x:Name="NetworkGrid" SizeChanged="FitNetworkEndpointColumn" MinRowHeight="36" RowHeight="36" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" CanUserReorderColumns="True" CanUserResizeColumns="True" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Auto" ColumnHeaderStyle="{StaticResource StableColumnHeader}" AutomationProperties.Name="{Binding [NetworkTileTitle]}">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="{Binding [NetworkProcess], Source={x:Static local:UiText.Current}}" Binding="{Binding ProcessName}" Width="140" MinWidth="116" ElementStyle="{StaticResource VaultCellText}" />
+                    <DataGridTextColumn Header="PID" Binding="{Binding ProcessId}" Width="94" MinWidth="65" ElementStyle="{StaticResource VaultCellText}" />
+                    <DataGridTextColumn Header="{Binding [NetworkProtocol], Source={x:Static local:UiText.Current}}" Binding="{Binding Protocol}" Width="90" MinWidth="90" ElementStyle="{StaticResource VaultCellText}" />
+                    <DataGridTextColumn Header="{Binding [NetworkPort], Source={x:Static local:UiText.Current}}" Binding="{Binding LocalPort}" SortMemberPath="LocalPort" Width="80" MinWidth="70"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource VaultCellText}"><Setter Property="ToolTip" Value="{Binding LocalEndpoint}" /></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                    <DataGridTextColumn Header="{Binding [NetworkRemote], Source={x:Static local:UiText.Current}}" Binding="{Binding RemoteEndpoint}" DisplayIndex="0" Width="200" MinWidth="166" ElementStyle="{StaticResource VaultCellText}" />
+                    <DataGridTextColumn Header="{Binding [NetworkState], Source={x:Static local:UiText.Current}}" Binding="{Binding State}" Width="148" MinWidth="120" ElementStyle="{StaticResource VaultCellText}" />
+                  </DataGrid.Columns>
+                </DataGrid>
+                <Button x:Name="ResetNetworkFiltersButton" Content="{Binding [ResetNetworkFilters]}" Click="ResetNetworkFilters"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,34,0,0" Visibility="Collapsed" />
+                </Grid>
+                </StackPanel></Border>
+              </StackPanel></ScrollViewer>
+            </DockPanel>
+          </Grid>
+        </TabItem>
+
+        <TabItem Header="{Binding [NavHome]}">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <ScrollViewer x:Name="HomeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+              <TextBlock Text="{Binding [NavHome]}" AutomationProperties.HeadingLevel="Level1" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,24" />
+              <Border x:Name="HeroBanner" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12" Padding="26" Margin="0,0,0,24">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="100" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <Viewbox x:Name="HeroEmblem" Width="80" Height="80" Margin="0,0,20,0" IsHitTestVisible="False" AutomationProperties.Name="{Binding Text, ElementName=HomeStatusText}">
+                    <Grid Width="80" Height="80">
+                      <Ellipse Stroke="#10B981" StrokeThickness="3" />
+                      <Path x:Name="HeroReadyMark" Data="M27,40 L36,49 L54,30" Stroke="{StaticResource Accent}" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Grid>
+                  </Viewbox>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,20,0">
+                    <TextBlock x:Name="HomeStatusText" AutomationProperties.HeadingLevel="Level2" Text="{Binding [ReadyToScan]}" FontSize="25" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="HomeStatusDescription" Text="{Binding [HomeDescription]}" Foreground="{StaticResource Muted}" Margin="0,8,0,10" />
+                    <TextBlock x:Name="IntegrityText" Text="{Binding [IntegrityChecking]}" Foreground="{StaticResource Muted}" FontSize="11" />
+                  </StackPanel>
+                  <StackPanel x:Name="HomeActionHost" Grid.Column="2" VerticalAlignment="Center">
+                    <Button x:Name="HomeResultsButton" Content="{Binding [ViewResults]}" Click="ShowResults" Visibility="Collapsed" Margin="0,10,0,0" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            <StackPanel x:Name="HomeModeHost"><UniformGrid x:Name="ModeCards" Rows="2" Columns="2" Margin="0,0,-10,12">
+              <RadioButton x:Name="QuickCard" Style="{StaticResource ScanCard}" Tag="Quick" Checked="ModeChanged" IsChecked="True" AutomationProperties.Name="{Binding [QuickTitle]}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path x:Name="QuickModeIcon" Style="{StaticResource ModeIcon}" Data="M17,1 L4,17 13,17 10,30 25,12 16,12 Z" /><StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="QuickCardTitle" Text="{Binding [QuickTitle]}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" /><TextBlock x:Name="QuickCardDescription" Text="{Binding [QuickDescription]}" Foreground="{StaticResource Muted}" FontSize="12" /></StackPanel></Grid></RadioButton>
+              <RadioButton x:Name="FullCard" Style="{StaticResource ScanCard}" Tag="Full" Checked="ModeChanged" AutomationProperties.Name="{Binding [FullTitle]}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path x:Name="FullModeIcon" Style="{StaticResource ModeIcon}" Data="M5,3 L25,3 29,24 1,24 Z M1,24 L1,30 29,30 29,24 M22,27 L25,27" /><StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="FullCardTitle" Text="{Binding [FullTitle]}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" /><TextBlock x:Name="FullCardDescription" Text="{Binding [FullDescription]}" Foreground="{StaticResource Muted}" FontSize="12" /></StackPanel></Grid></RadioButton>
+              <RadioButton x:Name="CustomCard" AllowDrop="True" DragOver="TargetsDragOver" Drop="TargetsDrop" Style="{StaticResource ScanCard}" Tag="Custom" Checked="ModeChanged" AutomationProperties.Name="{Binding [CustomTitle]}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path x:Name="CustomModeIcon" Style="{StaticResource ModeIcon}" Data="M1,8 L12,8 15,12 29,12 29,29 1,29 Z M1,8 L1,4 11,4 14,8" /><StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="CustomCardTitle" Text="{Binding [CustomTitle]}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" /><TextBlock x:Name="CustomCardDescription" Text="{Binding [CustomDescription]}" Foreground="{StaticResource Muted}" FontSize="12" /></StackPanel></Grid></RadioButton>
+              <RadioButton x:Name="DeepCard" AllowDrop="True" DragOver="TargetsDragOver" Drop="TargetsDrop" Style="{StaticResource ScanCard}" Tag="Deep" Checked="ModeChanged" AutomationProperties.Name="{Binding [DeepTitle]}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path x:Name="DeepModeIcon" Style="{StaticResource ModeIcon}" Data="M15,1 L28,8 28,23 15,30 2,23 2,8 Z M15,8 L22,12 22,19 15,23 8,19 8,12 Z" /><StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="DeepCardTitle" Text="{Binding [DeepTitle]}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" /><TextBlock x:Name="DeepCardDescription" Text="{Binding [DeepDescription]}" Foreground="{StaticResource Muted}" FontSize="12" /></StackPanel></Grid></RadioButton>
+            </UniformGrid></StackPanel>
+
+            </StackPanel></ScrollViewer>
+
+          </Grid>
+        </TabItem>
+      </local:NavigationTabs>
+      <Border x:Name="FileInspectorHost" Background="#111317" Visibility="Collapsed" />
+      <TextBlock x:Name="NoticeText" Grid.Row="1" Visibility="Collapsed" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,16,0,0" AutomationProperties.LiveSetting="Polite" />
+    </Grid>
+  </Grid>
+</Window>

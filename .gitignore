@@ -1,0 +1,16 @@
+target/
+*.log
+__pycache__/
+
+CURRENT_SPRINT.md
+
+rules/yara_forge/
+data/
+dist/
+Quarantine/
+.vigor/
+VigorGui/**/bin/
+VigorGui/**/obj/
+VigorGui/bin/
+VigorGui/obj/
+TestResults/
