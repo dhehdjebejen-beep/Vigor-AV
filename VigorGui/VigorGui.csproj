@@ -8,6 +8,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\vigor.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract Condition="'$(BundleAllInSingleFile)' == 'true'">true</IncludeAllContentForSelfExtract>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
     <VigorBuildNumber>1</VigorBuildNumber>
     <VigorBuildNumber Condition="Exists('$(MSBuildThisFileDirectory)..\BUILD_NUMBER')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\BUILD_NUMBER').Trim())</VigorBuildNumber>
@@ -24,5 +25,13 @@
     <None Remove="Core\**;Tests\**" />
     <Page Remove="Core\**;Tests\**" />
     <ProjectReference Include="Core\VigorGui.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(BundleAllInSingleFile)' == 'true'">
+    <Content Include="..\dist\engine\vigor_scanner.exe" Link="engine\vigor_scanner.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\dist\rules\builtin.pack.xor" Link="rules\builtin.pack.xor" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\dist\rules\builtin.pack.xor.manifest" Link="rules\builtin.pack.xor.manifest" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\dist\data\feeds.vdb" Link="data\feeds.vdb" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\dist\data\feeds.vdb.manifest" Link="data\feeds.vdb.manifest" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\BUILD_NUMBER" Link="BUILD_NUMBER" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
