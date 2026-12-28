@@ -6,6 +6,10 @@
 
 Сканер выполняет глубокий многоформатный разбор файлов, проверку по YARA-правилам, статическое дизассемблирование x86/x64, нечёткое хеширование, проверку цифровых подписей Authenticode, сверку с базой угроз `abuse.ch`, шифрованный карантин (`ChaCha20` + Windows `DPAPI`) и аудит состояния Windows — **никогда не запуская проверяемые файлы**.
 
+**Сборка 134 · Windows x64 · 1 243 встроенных правила** · [Открытых дефектов P1 и P2 нет](VIGOR_BUG_REPORT.md)
+
+Quick Triage ищет признаки закрепления в папках автозагрузки, реестре и заданиях планировщика. Движок выявляет HTML-smuggling по сочетанию декодирования и создания файла в одном скрипте, проверяет макросы OLE2 и таблицы MSI, разбирает сжатые объекты PDF. Интерфейс проверяет встроенные и каталожные подписи Authenticode по локальному кэшу доверия Windows без проверки отзыва. Действительная подпись не скрывает находки.
+
 ![Главный экран Vigor Scanner](docs/images/dashboard.png)
 
 ---
@@ -38,7 +42,7 @@ flowchart TB
 - Во всём движке **полностью запрещён `unsafe`-код**.
 - Проверяемые файлы открываются строго на чтение и никогда не исполняются.
 - Жёсткие лимиты на размер файла (`--max-file-size`, по умолчанию `100 МиБ`) и число потоков (`1..2`) не дают сканеру подвешивать систему.
-- Минимальный набор внешних зависимостей: всего 6 крейтов под пермиссивными лицензиями (`chacha20`, `getrandom`, `zeroize`, `sysinfo`, `winreg`, `windows-dpapi`).
+- [Проверенные библиотеки разбора](docs/LIBRARY_SECURITY_AUDIT.md) — HTML `html5gum 0.9.2`, XML `quick-xml 0.43.0`, DEFLATE `miniz_oxide 0.9.1`, OLE2 `cfb 0.17.0`.
 
 ### 2. Глубокие статические парсеры и дизассемблер
 - **PE / ELF:** аномалии заголовков и секций, энтропия, таблицы импорта/экспорта, проверка подписи Authenticode, метаданные `.NET (CLR)`, признаки упаковщиков.
@@ -81,17 +85,20 @@ flowchart TB
 
 ## Сборка и обновление базы
 
-Требуются **Rust (Edition 2024 / Cargo)** и **.NET 8 SDK**.
+Требуются **Rust (Edition 2024 / Cargo)**, **.NET 8 SDK**, Python 3 и Node.js.
 
 ```powershell
 # Тесты Rust-ядра
-cargo test -j 2
+cargo test -j 1
 
 # Тесты WPF-интерфейса и ядра GUI
-dotnet test VigorGui/VigorGui.sln -c Release -m:2
+dotnet test VigorGui/VigorGui.sln -c Release -m:1 --disable-build-servers
 
 # Сборка автономного релиза в dist/
-powershell -ExecutionPolicy Bypass -File .\build_release.ps1 -SelfContained
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build_release.ps1 -SelfContained
+
+# Проверка работающей системы без внесения изменений
+./dist/engine/vigor_scanner.exe scan . --profile quick --system-triage --threads 1 --json -
 ```
 
 Обновление бинарной базы угроз из выгрузок `abuse.ch`:

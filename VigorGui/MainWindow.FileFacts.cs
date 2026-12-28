@@ -2,7 +2,6 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using VigorGui.Core;
@@ -26,7 +25,10 @@ internal sealed record FileFacts(string SignatureKey, string Publisher, string[]
 {
     internal static readonly FileFacts Unavailable = new("FileFactsUnavailable", "", [], false);
     internal string Signer(UiText ui) => Publisher.Length > 0 ? Publisher : ui[SignatureKey];
-    internal string Startup(UiText ui) => Autoruns.Length > 0 ? string.Join(" · ", Autoruns)
+    internal string SignatureDescription(UiText ui) => Publisher.Length > 0
+        ? $"{ui[SignatureKey]} ({Publisher})" : ui[SignatureKey];
+    internal string Startup(UiText ui, bool details = false) => Autoruns.Length > 0
+        ? string.Join(details ? Environment.NewLine : " · ", Autoruns.Select(source => ScanContextText.StartupSource(source, ui.Language, details)))
         : ui[AutorunsComplete ? "StartupAbsent" : "FileFactsUnavailable"];
 }
 
@@ -62,40 +64,26 @@ internal sealed class FileFactsReader
         try
         {
             var path = PathIdentity.Normalize(file.Path);
-            ValidateLocalFile(path);
-            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (input.Length > 128L * 1024 * 1024) return FileFacts.Unavailable;
-            if (ActionPolicy.ValidDigest(file.Hashes?.Sha256)
-                && !Convert.ToHexString(SHA256.HashData(input)).Equals(file.Hashes!.Sha256, StringComparison.OrdinalIgnoreCase))
-                return new("FileFactsChanged", "", [], false);
-            // Verify under this handle's write/delete lock to bind trust and
-            // publisher identity to the same bytes as the scanned digest.
             var signature = AuthenticodeVerifier.Verify(path);
-            var publisher = signature.Status == "valid" ? SignaturePublisher.Read(path, input) : "";
+            if (ActionPolicy.ValidDigest(file.Hashes?.Sha256)
+                && !signature.Sha256.Equals(file.Hashes!.Sha256, StringComparison.OrdinalIgnoreCase))
+                return new("FileFactsChanged", "", [], false);
+            var blocked = AuthenticodeVerifier.CertificateBlocked(file);
+            var publisher = !blocked && signature is { Status: "valid", Signer: { } signer }
+                ? FileInspectorWindow.DisplayIdentity(signer.Name) : "";
             var (autoruns, complete) = ReadAutoruns(path);
-            return new(signature.Status switch {
+            if (file.Autorun.Status == "observed" && ActionPolicy.ValidDigest(file.Hashes?.Sha256))
+                autoruns = autoruns.Concat(file.Autorun.Sources.Take(32)).Distinct(StringComparer.Ordinal).ToArray();
+            return new(blocked ? "SignatureBlocked" : signature.Status switch {
                 "valid" => "SignatureValid", "unsigned" or "unsupported" => "UnsignedLabel",
-                "verification_error" => "FileFactsUnavailable", _ => "SignatureInvalid"
+                "revoked" => "SignatureRevoked", "distrusted" => "SignatureDistrusted",
+                "expired" => "SignatureExpired", "untrusted" => "SignatureUntrusted",
+                "invalid" or "digest_mismatch" => "SignatureInvalid", _ => "FileFactsUnavailable"
             }, publisher, autoruns, complete);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException
             or InvalidOperationException or System.Security.SecurityException or CryptographicException)
         { return FileFacts.Unavailable; }
-    }
-
-    private static void ValidateLocalFile(string path)
-    {
-        if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\'
-            || path.AsSpan(2).Contains(':')) throw new InvalidDataException("Expected a local file.");
-        foreach (var part in path[3..].Split(['\\', '/']))
-        {
-            var name = part.Split('.')[0].ToUpperInvariant();
-            if (part.EndsWith(' ') || part.EndsWith('.') || name is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$"
-                || (name.Length == 4 && (name.StartsWith("COM", StringComparison.Ordinal) || name.StartsWith("LPT", StringComparison.Ordinal))
-                    && "123456789???".Contains(name[3]))) throw new InvalidDataException("Ambiguous filename.");
-        }
-        StorageGuard.RejectLinks(path);
-        if (Directory.Exists(path)) throw new InvalidDataException("Expected a regular file.");
     }
 
     private static (string[], bool) ReadAutoruns(string path)
@@ -183,82 +171,5 @@ internal static class StartupShortcut
             if (shortcut is not null && Marshal.IsComObject(shortcut)) Marshal.FinalReleaseComObject(shortcut);
             if (shell is not null && Marshal.IsComObject(shell)) Marshal.FinalReleaseComObject(shell);
         }
-    }
-}
-
-/// <summary>Extracts certificate subjects, including Windows catalog signers.
-/// Called only after offline Authenticode trust succeeds for the locked file.</summary>
-internal static class SignaturePublisher
-{
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct CatalogInfo
-    {
-        public uint Size;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Path;
-    }
-    [DllImport("wintrust.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptCATAdminAcquireContext2(out nint admin, nint subsystem, string algorithm, nint policy, uint flags);
-    [DllImport("wintrust.dll", ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptCATAdminCalcHashFromFileHandle2(nint admin, nint file, ref uint size, [Out] byte[]? hash, uint flags);
-    [DllImport("wintrust.dll", ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern nint CryptCATAdminEnumCatalogFromHash(nint admin, byte[] hash, uint size, uint flags, nint previous);
-    [DllImport("wintrust.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptCATCatalogInfoFromContext(nint catalog, ref CatalogInfo info, uint flags);
-    [DllImport("wintrust.dll", ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptCATAdminReleaseCatalogContext(nint admin, nint catalog, uint flags);
-    [DllImport("wintrust.dll", ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptCATAdminReleaseContext(nint admin, uint flags);
-
-    private static string Embedded(string path)
-    {
-        try
-        {
-            using var certificate = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
-            return FileInspectorWindow.DisplayIdentity(certificate.GetNameInfo(X509NameType.SimpleName, false));
-        }
-        catch (CryptographicException) { return ""; }
-    }
-
-    internal static string Read(string path, FileStream input)
-    {
-        var embedded = Embedded(path);
-        if (embedded.Length > 0) return embedded;
-        foreach (var algorithm in new[] { "SHA256", "SHA1" })
-        {
-            if (!CryptCATAdminAcquireContext2(out var admin, 0, algorithm, 0, 0)) continue;
-            try
-            {
-                input.Position = 0;
-                var handle = input.SafeFileHandle.DangerousGetHandle();
-                uint size = 0;
-                if (!CryptCATAdminCalcHashFromFileHandle2(admin, handle, ref size, null, 0) || size is 0 or > 64) continue;
-                var hash = new byte[size];
-                if (!CryptCATAdminCalcHashFromFileHandle2(admin, handle, ref size, hash, 0)) continue;
-                var catalog = CryptCATAdminEnumCatalogFromHash(admin, hash, size, 0, 0);
-                if (catalog == 0) continue;
-                try
-                {
-                    var info = new CatalogInfo { Size = (uint)Marshal.SizeOf<CatalogInfo>(), Path = "" };
-                    if (!CryptCATCatalogInfoFromContext(catalog, ref info, 0)) continue;
-                    if (AuthenticodeVerifier.Verify(info.Path).Status != "valid") continue;
-                    var publisher = Embedded(info.Path);
-                    if (publisher.Length > 0) return publisher;
-                }
-                finally { CryptCATAdminReleaseCatalogContext(admin, catalog, 0); }
-            }
-            finally { CryptCATAdminReleaseContext(admin, 0); }
-        }
-        return "";
     }
 }

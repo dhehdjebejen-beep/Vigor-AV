@@ -27,6 +27,18 @@ pub struct Audit {
 /// Never run a scanned image or start a shell to collect health information.
 pub fn audit_system() -> Audit {
     let mut audit = Audit::default();
+    audit_startup(&mut audit);
+    registry::audit_system(&mut audit, false);
+    hosts::audit_system(&mut audit);
+    let processes = crate::triage::audit_live_processes();
+    audit.processes_checked = processes.processes_checked;
+    audit.commands_unavailable = processes.commands_unavailable;
+    audit.observations.extend(processes.observations);
+    audit.issues.extend(processes.issues);
+    audit
+}
+
+pub(crate) fn audit_startup(audit: &mut Audit) {
     match read_system() {
         Ok(snapshot) => {
             let windows = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
@@ -37,14 +49,6 @@ pub fn audit_system() -> Audit {
         }
         Err(error) => audit.issues.push(format!("Startup registry: {error}")),
     }
-    registry::audit_system(&mut audit);
-    hosts::audit_system(&mut audit);
-    let processes = crate::triage::audit_live_processes();
-    audit.processes_checked = processes.processes_checked;
-    audit.commands_unavailable = processes.commands_unavailable;
-    audit.observations.extend(processes.observations);
-    audit.issues.extend(processes.issues);
-    audit
 }
 use crate::{hardening, hashes::Sha256};
 use std::{

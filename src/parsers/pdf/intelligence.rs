@@ -618,12 +618,23 @@ fn inspect_xfa_value(
 }
 
 fn inspect_xfa_template(xml: &str, result: &mut PdfAnalysis) {
-    if super::super::markup::exceeds_nesting_limit(xml, 64) {
-        result.issue(
-            0,
-            AnalysisErrorKind::LimitExceeded,
-            "PDF XFA XML nesting limit reached",
-        );
+    use super::super::markup::{Stop, validate_xml};
+    if let Err(stop) = validate_xml(xml, 64) {
+        let (kind, message) = match stop {
+            Stop::Depth => (
+                AnalysisErrorKind::LimitExceeded,
+                "PDF XFA XML nesting limit reached",
+            ),
+            Stop::Budget => (
+                AnalysisErrorKind::LimitExceeded,
+                "PDF XFA XML budget reached",
+            ),
+            _ => (
+                AnalysisErrorKind::Malformed,
+                "Malformed or unsupported PDF XFA XML",
+            ),
+        };
+        result.issue(0, kind, message);
         return;
     }
     let mut path = Vec::new();

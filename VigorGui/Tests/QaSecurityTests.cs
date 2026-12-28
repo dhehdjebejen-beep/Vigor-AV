@@ -83,7 +83,12 @@ public sealed class QaSecurityTests
     }
 
     [Fact]
-    public void LiveReadOnlySystemAuditRetainsAllDetailsAcrossLanguageChanges()
+    public void LiveReadOnlySystemAuditRetainsAllDetailsAcrossLanguageChanges() => AuditAndClose(closeOnOverview: false);
+
+    [Fact]
+    public void LiveCloseFromSystemAfterBilingualAudit() => AuditAndClose(closeOnOverview: true);
+
+    private static void AuditAndClose(bool closeOnOverview)
     {
         using var fixture = new FixtureDirectory();
         using var desktop = new LiveDesktop(LiveDesktop.StagePackage(fixture));
@@ -108,6 +113,12 @@ public sealed class QaSecurityTests
         Assert.True(desktop.Find("AuditSystemButton").Current.IsEnabled);
         Assert.False(desktop.Find("CancelAuditButton").Current.IsEnabled);
         desktop.Record("System overview retained the completed audit and returned to idle after RU / EN / RU");
+        if (closeOnOverview)
+        {
+            desktop.Record("71-06 closing directly from System after the bilingual audit");
+            desktop.Close();
+            return;
+        }
         desktop.Click("EnvironmentTile");
         desktop.Click("ReviewProcessFilesButton");
         var quick = (SelectionItemPattern)desktop.Find("QuickCard").GetCurrentPattern(SelectionItemPattern.Pattern);
@@ -165,7 +176,12 @@ public sealed class QaSecurityTests
         .Cast<AutomationElement>().ToArray();
 
     [Fact]
-    public void LiveLanguageSwitchAndExplicitSaveRecoverAfterSettingsLock()
+    public void LiveLanguageSwitchAndExplicitSaveRecoverAfterSettingsLock() => SaveAndClose(closeOnSettings: false);
+
+    [Fact]
+    public void LiveCloseFromSettingsAfterLockedSaveAndRetry() => SaveAndClose(closeOnSettings: true);
+
+    private static void SaveAndClose(bool closeOnSettings)
     {
         using var fixture = new FixtureDirectory();
         var document = fixture.Write("documents/readable.txt", "ordinary document");
@@ -224,6 +240,12 @@ public sealed class QaSecurityTests
         desktop.Until(() => VisibleNotice() == "Настройки сохранены для следующих проверок.", "saved Russian settings");
         Assert.Equal(excluded, Assert.Single(store.Load().Exclusions));
         Assert.Equal(2, store.Load().Threads);
+        if (closeOnSettings)
+        {
+            desktop.Record("71-06 closing directly from Settings after a locked save, retry and return to Russian");
+            desktop.Close();
+            return;
+        }
         desktop.Click("NavScanButton");
         desktop.Select("AccessIssuesFilter");
         Assert.Equal("Пропущено: 1 · ошибок доступа: 0. Оценка не назначена.", desktop.Text("AccessIssuesCount"));
@@ -1344,7 +1366,7 @@ public sealed class QaSecurityTests
     }
 
     [Fact]
-    public async Task RealEnginePreservesReadOnlyUnicodeSourcesAndReadOnlyVaultsRemainRecoverable()
+    public async Task RealEngineQuarantinesReadOnlyUnicodeSourcesAfterUnlockAndReadOnlyVaultsRemainRecoverable()
     {
         using var fixture = new FixtureDirectory();
         var application = Path.Combine(fixture.Path, "application");
@@ -1358,16 +1380,26 @@ public sealed class QaSecurityTests
         FileAttributes vaultAttributes = default;
         try
         {
-            File.SetAttributes(source, attributes | FileAttributes.ReadOnly);
+            var guarded = attributes | FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
+            File.SetAttributes(source, guarded);
             var report = await client.ScanAsync(new(ScanMode.Custom, [source], new()), null, CancellationToken.None);
             Assert.Equal(0, report.Summary.Errors);
             var file = Assert.Single(report.Files);
             Assert.True(file.Score > 0);
-            await Assert.ThrowsAsync<IOException>(() => client.QuarantineAsync(file, true));
+            using (File.Open(source, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var error = await Assert.ThrowsAsync<IOException>(() => client.QuarantineAsync(file, true));
+                foreach (var language in new[] { "ru", "en" })
+                {
+                    var ui = new UiText { Language = language };
+                    Assert.Contains(language == "ru" ? "процесс" : "process", ui.QuarantineFailure(error));
+                    Assert.Equal(ui["VaultActionFailed"], ui.QuarantineFailure(new IOException("access denied")));
+                }
+            }
             Assert.Equal(original, File.ReadAllBytes(source));
+            Assert.Equal(guarded, File.GetAttributes(source));
             Assert.False(Directory.Exists(client.VaultDirectory));
 
-            File.SetAttributes(source, attributes);
             container = (await client.QuarantineAsync(file, true)).Path;
             var encoded = File.ReadAllBytes(container);
             var entry = Assert.Single((await client.ListVaultAsync()).Entries);

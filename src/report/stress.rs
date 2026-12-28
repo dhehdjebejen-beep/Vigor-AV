@@ -581,6 +581,48 @@ fn invalid_native_filenames_use_the_same_safe_display_across_all_exports() {
 }
 
 #[test]
+fn audit_and_file_evidence_round_trip_localized_paths_and_explanations() {
+    let mut report = adversarial_report();
+    let path = r"C:\Отчёты & logs\файл,1.pdf";
+    let message = "Объект /ObjStm, проверка \"PDF\" & <review>";
+    let location = r"C:\Задачи\A & B, 2";
+    report.files[0].path = path.into();
+    report.files[0].findings.truncate(1);
+    report.files[0].findings[0].explanation = message.into();
+    report.live_process_audit = Some(crate::system_health::Audit {
+        observations: vec![crate::system_health::Observation {
+            rule_id: "task.suspicious_action".into(),
+            location: location.into(),
+            explanation: message.into(),
+        }],
+        issues: vec!["=inert".into()],
+        ..Default::default()
+    });
+    let rows = csv_records(&render_csv(&report));
+    for (kind, expected) in [("finding", path), ("audit", location)] {
+        let row = rows.iter().find(|r| r[1] == kind).unwrap();
+        assert_eq!(row[2], expected);
+        assert_eq!(row[14], message);
+    }
+    assert_eq!(
+        rows.iter().find(|r| r[1] == "audit_issue").unwrap()[14],
+        "'=inert"
+    );
+    let html = render_html(&report);
+    let json = render_json(&report);
+    for value in [path, location, message] {
+        let mut encoded = String::new();
+        super::json_string(&mut encoded, value);
+        assert!(json.contains(&encoded));
+        assert_eq!(decode_json_string(&encoded), value);
+        let mut visible = String::new();
+        super::html_text(&mut visible, value);
+        assert!(html.contains(&visible));
+    }
+    assert!(!html.contains("<review>"));
+}
+
+#[test]
 fn deterministic_filename_and_ioc_fuzz_round_trips_all_export_contexts() {
     let scanner = Scanner::new(ScanConfig {
         threads: 1,

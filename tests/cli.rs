@@ -280,13 +280,14 @@ fn shipped_rule_directory_detects_a_synthetic_dropper_indicator() {
 fn rules_check_without_path_compiles_builtins_and_rejects_bad_rules() {
     let checked = cli(&["rules-check".as_ref()]);
     assert!(checked.status.success());
-    assert!(text(&checked).contains("Rules compiled: 681"));
+    let builtin = text(&checked);
+    assert_eq!(builtin.lines().next(), Some("Rules compiled: 1243"));
 
     let shipped = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("rules");
     let checked = cli(&["rules-check".as_ref(), shipped.as_os_str()]);
     assert!(checked.status.success());
-    assert!(text(&checked).contains("Rules compiled: 681"));
-    assert!(text(&checked).contains("vigor_dex_dynamic_loader_pair"));
+    assert_eq!(text(&checked), builtin);
+    assert!(builtin.contains("vigor_android_dex_base64_loader"));
 
     let dir = TestDir::new("cli-invalid-rules");
     let rules = dir.write(

@@ -1,547 +1,415 @@
-// Vigor portable rules: paired indicators with explicit review guardrails.
+// Phase 2.2 format-anchored indicators; review contextual guardrails.
 
-rule vigor_email_reply_to_sender_mismatch : email_phishing cross_platform attack_t1566_001 {
+rule vigor_email_html_remote_password_form : email_phishing cross_platform attack_t1056_003 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Correlates sender/reply headers with failed DMARC and a credential-verification lure. Domain comparison is performed by the email parser."
-        date = "2026-12-02"
-        version = "2.0"
+        description = "Correlates an HTML email password input with an HTTPS form destination."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1056.003"
+        false_positive_guardrail = "Review the actual form destination and sender; enrollment notices and quoted training forms may match."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "type=\"password\"" ascii nocase
+        $signal_2 = "action=\"https://" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_html_password_beacon : email_phishing cross_platform attack_t1056_003 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates an HTML email password input with a browser beacon API."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1056.003"
+        false_positive_guardrail = "Inspect event handlers and recipient domains; static co-occurrence does not establish credential transmission."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "type=\"password\"" ascii nocase
+        $signal_2 = "navigator.sendBeacon" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_html_password_fetch : email_phishing cross_platform attack_t1056_003 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates an HTML email password input with scripted network retrieval."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1056.003"
+        false_positive_guardrail = "Review request bodies and destinations; quoted web examples and security training may contain these APIs."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "type=\"password\"" ascii nocase
+        $signal_2 = "fetch(" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_html_password_mailto : email_phishing cross_platform attack_t1056_003 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates an HTML email password form with an email submission destination."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1056.003"
+        false_positive_guardrail = "Verify the form action and user consent; local training examples can deliberately show unsafe forms."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "type=\"password\"" ascii nocase
+        $signal_2 = "action=\"mailto:" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_microsoft_userinfo_link : email_phishing cross_platform attack_t1566_002 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates a sign-in email with a Microsoft hostname in HTTPS user information."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1566.002"
+        false_positive_guardrail = "Resolve the authority after the at sign and verify the sender; awareness training may quote deceptive links."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "href=\"https://login.microsoftonline.com@" ascii nocase
+        $signal_2 = "sign in" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_google_userinfo_link : email_phishing cross_platform attack_t1566_002 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates a sign-in email with a Google hostname in HTTPS user information."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1566.002"
+        false_positive_guardrail = "Check the true destination after the at sign; quoted examples are not evidence that a recipient followed a link."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "href=\"https://accounts.google.com@" ascii nocase
+        $signal_2 = "sign in" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_docusign_userinfo_link : email_phishing cross_platform attack_t1566_002 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates a document-review lure with a signing-service hostname in user information."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1566.002"
+        false_positive_guardrail = "Inspect the actual URL authority and document sender; sanctioned simulations can contain this pattern."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "href=\"https://www.docusign.com@" ascii nocase
+        $signal_2 = "review document" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_paypal_userinfo_link : email_phishing cross_platform attack_t1566_002 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates account verification with a payment hostname in HTTPS user information."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1566.002"
+        false_positive_guardrail = "Review the true destination and sender identity; exclude approved phishing-awareness simulations."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "href=\"https://www.paypal.com@" ascii nocase
+        $signal_2 = "verify account" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_remote_webdav_link : email_phishing cross_platform attack_t1187 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates an HTML email file link with a WebDAV SSL authority marker."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1187"
+        false_positive_guardrail = "Inspect the URI and authentication behavior; trusted intranet links can reference approved WebDAV resources."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "href=\"file://" ascii nocase
+        $signal_2 = "@SSL" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_attachment_double_extension : email_phishing cross_platform attack_t1566_001 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates an email binary attachment with an invoice double-extension filename."
+        date = "2026-12-03"
+        version = "2.2"
         severity = "high"
         severity_weight = 75
         category = "email_phishing"
         mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
+        false_positive_guardrail = "Inspect the decoded attachment type and sender; the filename alone does not prove executable content."
     strings:
-        $signal_a = "Reply-To:" ascii nocase
-        $signal_b = "From:" ascii nocase
-        $signal_c = "dmarc=fail" ascii nocase
-        $signal_d = "verify your account" ascii nocase
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Disposition: attachment" ascii nocase
+        $signal_1 = "filename=\"invoice.pdf.exe\"" ascii nocase
+        $signal_2 = "application/octet-stream" ascii nocase
     condition:
-        all of them
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
 }
 
-rule vigor_email_spf_fail_sender_claim : email_phishing cross_platform attack_t1566_001 {
+rule vigor_email_attachment_javascript_invoice : email_phishing cross_platform attack_t1566_001 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Correlates an SPF failure with an authenticated sender claim."
-        date = "2026-12-02"
-        version = "2.0"
+        description = "Correlates an invoice-named JavaScript attachment with its script MIME type."
+        date = "2026-12-03"
+        version = "2.2"
         severity = "high"
         severity_weight = 75
         category = "email_phishing"
         mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
+        false_positive_guardrail = "Decode and review the attachment safely; approved code-review emails can attach JavaScript source."
     strings:
-        $signal_a = "spf=fail" ascii nocase
-        $signal_b = "Authentication-Results:" ascii nocase
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Disposition: attachment" ascii nocase
+        $signal_1 = "filename=\"invoice.js\"" ascii nocase
+        $signal_2 = "application/javascript" ascii nocase
     condition:
-        $signal_a and $signal_b
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
 }
 
-rule vigor_email_dkim_fail_display_name : email_phishing cross_platform attack_t1566_001 {
+rule vigor_email_attachment_hta_invoice : email_phishing cross_platform attack_t1566_001 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Correlates a DKIM failure with a display-name identity claim."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "dkim=fail" ascii nocase
-        $signal_b = "From:" ascii nocase
-            $signal_c = "dmarc=fail" ascii nocase
-        $signal_d = "verify your account" ascii nocase
-condition:
-        all of them
-}
-
-rule vigor_email_dmarc_fail_reply_path : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a DMARC failure with a separate reply path."
-        date = "2026-12-02"
-        version = "2.0"
+        description = "Correlates an invoice-named HTA attachment with an application MIME marker."
+        date = "2026-12-03"
+        version = "2.2"
         severity = "high"
         severity_weight = 75
         category = "email_phishing"
         mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
+        false_positive_guardrail = "Inspect the actual attachment and sender; legitimate legacy application distribution requires review."
     strings:
-        $signal_a = "dmarc=fail" ascii nocase
-        $signal_b = "Reply-To:" ascii nocase
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Disposition: attachment" ascii nocase
+        $signal_1 = "filename=\"invoice.hta\"" ascii nocase
+        $signal_2 = "application/hta" ascii nocase
     condition:
-        $signal_a and $signal_b
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
 }
 
-rule vigor_email_html_form_remote_post : email_phishing cross_platform attack_t1566_001 {
+rule vigor_email_attachment_lnk_invoice : email_phishing cross_platform attack_t1566_001 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Correlates an HTML form with an external POST destination."
-        date = "2026-12-02"
-        version = "2.0"
+        description = "Correlates an invoice-named shortcut attachment with a Shell Link MIME marker."
+        date = "2026-12-03"
+        version = "2.2"
         severity = "high"
         severity_weight = 75
         category = "email_phishing"
         mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
+        false_positive_guardrail = "Parse the shortcut target and verify its source; MIME and filename strings may be quoted in documentation."
     strings:
-        $signal_a = "<form" ascii nocase
-        $signal_b = "method=\"post\" action=\"https://" ascii nocase
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Disposition: attachment" ascii nocase
+        $signal_1 = "filename=\"invoice.lnk\"" ascii nocase
+        $signal_2 = "application/x-ms-shortcut" ascii nocase
     condition:
-        $signal_a and $signal_b
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
 }
 
-rule vigor_email_html_password_field_remote_form : email_phishing cross_platform attack_t1566_001 {
+rule vigor_email_attachment_iso_invoice : email_phishing cross_platform attack_t1566_001 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Correlates a password input with a remote HTML form target."
-        date = "2026-12-02"
-        version = "2.0"
+        description = "Correlates an invoice-named disk-image attachment with an ISO MIME marker."
+        date = "2026-12-03"
+        version = "2.2"
         severity = "high"
         severity_weight = 75
         category = "email_phishing"
         mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
+        false_positive_guardrail = "Inspect image contents and sender provenance; approved media distribution can attach disk images."
     strings:
-        $signal_a = "type=\"password\"" ascii nocase
-        $signal_b = "<form action=\"https://" ascii nocase
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Disposition: attachment" ascii nocase
+        $signal_1 = "filename=\"invoice.iso\"" ascii nocase
+        $signal_2 = "application/x-iso9660-image" ascii nocase
     condition:
-        $signal_a and $signal_b
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
 }
 
-rule vigor_email_hidden_iframe_remote_host : email_phishing cross_platform attack_t1566_001 {
+rule vigor_email_attachment_html_password_lure : email_phishing cross_platform attack_t1566_001 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Correlates a hidden frame with a remote host reference."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "<iframe" ascii nocase
-        $signal_b = "display:none" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_anchor_text_destination_mismatch : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a displayed organization name with an unrelated anchor destination."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = ">Contoso secure portal</a>" ascii nocase
-        $signal_b = "href=\"https://" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_data_uri_html_attachment : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a data URI with an HTML attachment filename."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "data:text/html;base64," ascii nocase
-        $signal_b = "filename=\"notice.html\"" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_double_extension_attachment : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a document-like attachment name with an executable suffix."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "filename=\"invoice.pdf" ascii nocase
-        $signal_b = ".exe\"" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_script_attachment_content_type : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a script attachment name with an executable content type."
-        date = "2026-12-02"
-        version = "2.0"
+        description = "Correlates a secure-message HTML attachment with an email-password lure."
+        date = "2026-12-03"
+        version = "2.2"
         severity = "high"
         severity_weight = 75
         category = "email_phishing"
         mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
+        false_positive_guardrail = "Review the decoded HTML and submission endpoint; sanctioned security exercises may contain the same lure."
     strings:
-        $signal_a = "filename=\"summary.js\"" ascii nocase
-        $signal_b = "application/x-javascript" ascii nocase
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Disposition: attachment" ascii nocase
+        $signal_1 = "filename=\"secure-message.html\"" ascii nocase
+        $signal_2 = "enter your email password" ascii nocase
     condition:
-        $signal_a and $signal_b
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
 }
 
-rule vigor_email_html_attachment_active_content : email_phishing cross_platform attack_t1566_001 {
+rule vigor_email_mailbox_password_verification : email_phishing cross_platform attack_t1566_002 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Correlates an HTML attachment name with active HTML content."
-        date = "2026-12-02"
-        version = "2.0"
+        description = "Correlates an HTML email link with an explicit mailbox-password verification request."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1566.002"
+        false_positive_guardrail = "Verify the sender and resolved destination; awareness examples and quoted forwarded messages may match."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "verify your mailbox password" ascii nocase
+        $signal_2 = "href=\"https://" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_qr_password_lure : email_phishing cross_platform attack_t1566_002 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates a QR account-verification lure with an explicit email-password request."
+        date = "2026-12-03"
+        version = "2.2"
+        severity = "high"
+        severity_weight = 75
+        category = "email_phishing"
+        mitre_attack = "T1566.002"
+        false_positive_guardrail = "Decode the actual QR destination separately; static text does not prove the presence or target of an image."
+    strings:
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Type: text/html" ascii nocase
+        $signal_1 = "scan to verify your account" ascii nocase
+        $signal_2 = "enter your email password" ascii nocase
+    condition:
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
+}
+
+rule vigor_email_encoded_filename_executable : email_phishing cross_platform attack_t1566_001 {
+    meta:
+        author = "Vigor Rulepack Studio"
+        description = "Correlates an extended MIME filename parameter with a disguised executable invoice."
+        date = "2026-12-03"
+        version = "2.2"
         severity = "high"
         severity_weight = 75
         category = "email_phishing"
         mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
+        false_positive_guardrail = "Normalize the actual MIME parameters and inspect the decoded file; quoted header examples may match."
     strings:
-        $signal_a = "filename=\"document.html\"" ascii nocase
-        $signal_b = "Content-Type: text/html" ascii nocase
+        $mail_0 = "From:" ascii nocase
+        $mail_1 = "Return-Path:" ascii nocase
+        $mail_2 = "Received:" ascii nocase
+        $mail_3 = "MIME-Version:" ascii nocase
+        $signal_0 = "Content-Disposition: attachment" ascii nocase
+        $signal_1 = "filename*=utf-8''invoice.pdf.exe" ascii nocase
+        $signal_2 = "application/octet-stream" ascii nocase
     condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_calendar_external_uri : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a calendar event with an external URI property."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "Content-Type: text/calendar" ascii nocase
-        $signal_b = "ATTACH;VALUE=URI:https://" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_calendar_organizer_mismatch : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates an organizer address with a distinct sender identity."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "ORGANIZER;CN=" ascii nocase
-        $signal_b = "From:" ascii nocase
-            $signal_c = "dmarc=fail" ascii nocase
-        $signal_d = "verify your account" ascii nocase
-condition:
-        all of them
-}
-
-rule vigor_email_qr_remote_login_marker : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates QR-code imagery metadata with a remote login destination."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "Content-Type: image/png" ascii nocase
-        $signal_b = "https://account-login." ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_external_image_tracking_token : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a remote image with a per-recipient tracking token."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "low"
-        severity_weight = 25
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "<img src=\"https://" ascii nocase
-        $signal_b = "?recipient=" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_urgent_payment_link : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates payment urgency language with an external payment link."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "payment required today" ascii nocase
-        $signal_b = "href=\"https://" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_password_expiry_remote_form : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates an account-expiry notice with a remote password form."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "high"
-        severity_weight = 75
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "password expires today" ascii nocase
-        $signal_b = "<form action=\"https://" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_mailto_external_reply_domain : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a mail link with an external reply destination."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "<a href=\"mailto:" ascii nocase
-        $signal_b = "@outlook.com" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_sender_domain_lookalike : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a sender display name with a lookalike-domain marker."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "From: Support Desk" ascii nocase
-        $signal_b = "xn--" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_link_redirect_parameter : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a login-themed link with a nested redirect destination."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "href=\"https://" ascii nocase
-        $signal_b = "redirect_uri=https%3A" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_link_numeric_ip_host : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a web link with a literal documentation-range host."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "href=\"https://" ascii nocase
-        $signal_b = "203.0.113." ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_attachment_iso_content_type : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a disk-image attachment name with its MIME type."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "filename=\"update.iso\"" ascii nocase
-        $signal_b = "application/x-iso9660-image" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_attachment_lnk_content_type : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a shortcut attachment name with a Windows link content type."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "high"
-        severity_weight = 75
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "filename=\"details.lnk\"" ascii nocase
-        $signal_b = "application/x-ms-shortcut" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_attachment_one_note_container : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a OneNote attachment name with its vendor media type."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "filename=\"agenda.one\"" ascii nocase
-        $signal_b = "application/onenote" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_suspicious_archive_attachment : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates an archive attachment with a password-protection prompt."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "filename=\"documents.zip\"" ascii nocase
-        $signal_b = "password is in the message" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_external_sender_display_name : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates an external-sender banner with an executive display name."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "X-External-Sender: yes" ascii nocase
-        $signal_b = "From: Chief Executive" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_authentication_fail_executable : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates failed sender authentication with an executable attachment."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "high"
-        severity_weight = 75
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "Authentication-Results: fail" ascii nocase
-        $signal_b = "filename=\"report.scr\"" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_html_obfuscated_anchor_text : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates a hidden anchor label with a remote destination."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "font-size:0" ascii nocase
-        $signal_b = "href=\"https://" ascii nocase
-    condition:
-        $signal_a and $signal_b
-}
-
-rule vigor_email_html_svg_remote_link : email_phishing cross_platform attack_t1566_001 {
-    meta:
-        author = "Vigor Rulepack Studio"
-        description = "Correlates embedded SVG content with an external hyperlink."
-        date = "2026-12-02"
-        version = "2.0"
-        severity = "medium"
-        severity_weight = 50
-        category = "email_phishing"
-        mitre_attack = "T1566.001"
-        false_positive_guardrail = "Mail gateways and legitimate campaigns can use links and attachments; review authentication results, sender alignment, and destination reputation."
-    strings:
-        $signal_a = "Content-Type: image/svg+xml" ascii nocase
-        $signal_b = "xlink:href=\"https://" ascii nocase
-    condition:
-        $signal_a and $signal_b
+        ($mail_0 at 0 or $mail_1 at 0 or $mail_2 at 0 or $mail_3 at 0) and $signal_0 and $signal_1 and $signal_2
 }

@@ -15,6 +15,8 @@ use crate::engine::{Finding, Severity};
 use super::{AnalysisError, AnalysisErrorKind, deflate, markup};
 
 mod intelligence;
+mod ole;
+mod ovba;
 
 #[cfg(test)]
 mod iteration57_tests;
@@ -96,7 +98,7 @@ impl OfficeAnalyzer {
             return Ok(analyze_lnk(bytes));
         }
         if is_ole2(bytes) {
-            return Ok(analyze_ole(bytes));
+            return ole::analyze(bytes, cancelled);
         }
         if is_zip(bytes) {
             // Ordinary ZIPs belong to the archive inspector. OOXML package
@@ -283,19 +285,7 @@ fn looks_like_ooxml(bytes: &[u8]) -> bool {
             .any(|w| w.eq_ignore_ascii_case(b"vbaproject"))
 }
 
-fn analyze_ole(bytes: &[u8]) -> OfficeAnalysis {
-    let mut result = empty(OfficeFormat::Ole2);
-    if bytes.len() < 512 {
-        result.complete = false;
-        finding(
-            &mut result,
-            "office.ole.malformed",
-            0,
-            Some(bytes.len() as u64),
-            "OLE2 header is truncated",
-        );
-    }
-    let text = searchable_text(bytes);
+fn inspect_ole_text(text: &str, result: &mut OfficeAnalysis) {
     let lower = text.to_ascii_lowercase();
     // A `dir` token is common in ordinary OLE stream contents and is not a
     // VBA project marker by itself. Require an explicit VBA-related token.
@@ -306,7 +296,7 @@ fn analyze_ole(bytes: &[u8]) -> OfficeAnalysis {
     if has_vba_marker {
         result.has_vba = true;
         finding(
-            &mut result,
+            result,
             "office.vba_macro",
             35,
             None,
@@ -324,7 +314,7 @@ fn analyze_ole(bytes: &[u8]) -> OfficeAnalysis {
         ],
     ) {
         finding(
-            &mut result,
+            result,
             "office.vba_autoexec",
             25,
             None,
@@ -341,7 +331,7 @@ fn analyze_ole(bytes: &[u8]) -> OfficeAnalysis {
     ) {
         result.has_dde = true;
         finding(
-            &mut result,
+            result,
             "office.dde",
             30,
             None,
@@ -351,14 +341,13 @@ fn analyze_ole(bytes: &[u8]) -> OfficeAnalysis {
     if contains_any(&lower, &["http://", "https://", "\\\\", "file://"]) {
         result.has_external_template = true;
         finding(
-            &mut result,
+            result,
             "office.external_link",
             15,
             None,
             "OLE content contains an external link or template reference",
         );
     }
-    result
 }
 
 fn analyze_ooxml(
@@ -378,10 +367,24 @@ fn analyze_ooxml(
         return Err(not_office());
     }
     let mut result = empty(OfficeFormat::Ooxml);
+    let mut vba_budget = ovba::MAX_OUTPUT;
+    let mut projects = 0;
     for (name, data) in &mut entries {
         check_cancelled(cancelled)?;
         let lower_name = name.to_ascii_lowercase();
         if lower_name.ends_with("vbaproject.bin") {
+            if is_ole2(data) {
+                projects += 1;
+                if projects <= 8 {
+                    // A URL inside macro source is an IOC, not an OOXML
+                    // template relationship. Keep the two evidence types separate.
+                    let external_template = result.has_external_template;
+                    ole::inspect_into(data, &mut result, &mut vba_budget, cancelled)?;
+                    result.has_external_template = external_template;
+                } else {
+                    result.complete = false;
+                }
+            }
             result.has_vba = true;
             finding(
                 &mut result,
@@ -393,15 +396,34 @@ fn analyze_ooxml(
         }
         if is_xml_name(name) {
             let xml = String::from_utf8_lossy(data);
-            if markup::exceeds_nesting_limit(&xml, MAX_XML_NESTING) {
+            if let Err(stop) = markup::validate_xml(&xml, MAX_XML_NESTING) {
+                let (rule, reason) = match stop {
+                    markup::Stop::Depth => (
+                        "office.xml_nesting_limit",
+                        "OOXML XML nesting limit reached",
+                    ),
+                    markup::Stop::Budget => (
+                        "office.xml_limit",
+                        "OOXML XML byte, token or attribute limit reached",
+                    ),
+                    markup::Stop::Malformed => {
+                        // A complete simple Word field is local evidence even
+                        // when later markup breaks. Never correlate this part.
+                        if lower_name.starts_with("word/") {
+                            intelligence::inspect_simple_fields(name, &xml, &mut result);
+                        }
+                        ("office.xml_malformed", "Malformed OOXML markup")
+                    }
+                    markup::Stop::Entity => {
+                        intelligence::inspect_declarations(name, &xml, &mut result);
+                        (
+                            "office.xml_entity",
+                            "Unsupported XML entity reference, no expansion performed",
+                        )
+                    }
+                };
                 result.complete = false;
-                finding(
-                    &mut result,
-                    "office.xml_nesting_limit",
-                    0,
-                    None,
-                    "OOXML XML nesting limit reached; deeper content was not analyzed",
-                );
+                finding(&mut result, rule, 0, None, reason);
                 // Later cross-part checks must honor this same limit. Retain
                 // the name so duplicate parts remain ambiguous, but discard
                 // content that was explicitly excluded from analysis.
@@ -915,6 +937,13 @@ fn inspect_active_altchunks(entries: &[(String, Vec<u8>)], result: &mut OfficeAn
             let Ok(html) = std::str::from_utf8(data) else {
                 continue;
             };
+            if let Ok(evidence) = markup::html(html, |_, _| {}) {
+                for (id, score, reason) in evidence.signals() {
+                    finding(result, id, score, None, reason);
+                }
+            } else {
+                result.complete = false;
+            }
             let Some(objects) = scoped_chunk_tags(
                 html,
                 &["html", "body"],
@@ -1056,30 +1085,17 @@ fn scoped_chunk_tags<'a>(
     let mut selected = Vec::new();
     let mut elements = 0;
     let mut last_end = 0;
-    for tag in markup::events(text) {
+    for event in markup::checked_events(text, MAX_XML_NESTING) {
+        let tag = match event {
+            Ok(tag) => tag,
+            Err(markup::Stop::Budget | markup::Stop::Depth) => return Err(()),
+            Err(_) => return Ok(None),
+        };
         elements += 1;
         if elements > 16_384 || path.len() >= 64 {
             return Err(());
         }
-        // The shared tokenizer keeps the first attribute. Reject ambiguity
-        // instead: count assignments outside quotes in this opening tag.
-        let mut quote = None;
-        let mut assignments = 0;
-        for (offset, byte) in text.as_bytes()[tag.offset..].iter().copied().enumerate() {
-            match (quote, byte) {
-                (Some(q), b) if q == b => quote = None,
-                (None, b'\'' | b'"') => quote = Some(byte),
-                (None, b'=') => assignments += 1,
-                (None, b'>') => {
-                    last_end = tag.offset + offset + 1;
-                    break;
-                }
-                _ => {}
-            }
-        }
-        if assignments != tag.attributes.len() {
-            return Ok(None);
-        }
+        last_end = tag.end;
         if tag.closing {
             if !tag.attributes.is_empty() || path.pop() != Some(tag.name) {
                 return Ok(None);
@@ -1269,23 +1285,29 @@ fn analyze_eml(bytes: &[u8]) -> OfficeAnalysis {
         }
     }
     let mut link_mismatch = false;
-    let mut links = markup::tags(body)
-        .filter(|tag| tag.name.eq_ignore_ascii_case("a"))
-        .take(MAX_EMAIL_HTML_LINKS);
-    for tag in &mut links {
-        if let Some(target) = tag.attributes.get("href") {
-            if result.urls.len() < 128 && !result.urls.contains(target) {
-                result.urls.push(target.clone());
+    let mut links = 0;
+    let status = markup::html(body, |target, display| {
+        links += 1;
+        if links > MAX_EMAIL_HTML_LINKS {
+            return;
+        }
+        if let Some(target) = target {
+            if result.urls.len() < 128 && !result.urls.iter().any(|url| url == target) {
+                result.urls.push(target.to_owned());
             }
-            let display = markup::unescape(tag.content);
             if display.trim().starts_with("https://") || display.trim().starts_with("http://") {
                 link_mismatch |= domain_of(display.trim()).is_some()
                     && domain_of(display.trim()) != domain_of(target);
             }
             risky_url |= suspicious_url(target);
         }
+    });
+    if let Ok(evidence) = &status {
+        for (id, score, reason) in evidence.signals() {
+            finding(&mut result, id, score, None, reason);
+        }
     }
-    if links.next().is_some() {
+    if status.is_err() || links > MAX_EMAIL_HTML_LINKS {
         mark_email_incomplete(&mut result);
     }
     let mut current_type = None;
@@ -1803,12 +1825,7 @@ mod tests {
 
     #[test]
     fn ordinary_ole_directory_metadata_is_not_misclassified_as_a_vba_project() {
-        let mut bytes = vec![0u8; 512];
-        bytes[..8].copy_from_slice(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-        bytes.extend_from_slice(crate::masked_bytes!([
-            62, 51, 40, 63, 57, 46, 53, 40, 35, 122, 62, 51, 40, 122, 51, 52, 60, 53, 40, 55, 59,
-            46, 51, 53, 52
-        ]));
+        let bytes = ole::fixture(cfb::Version::V3, "Metadata", b"directory dir information");
         let result = OfficeAnalyzer::analyze(&bytes).unwrap();
         assert!(result.complete);
         assert_eq!(result.score, 0);

@@ -10,7 +10,7 @@ namespace VigorGui;
 /// shell resolution or execution. A missing match is explicitly scope limited.</summary>
 internal sealed class AutorunInventory
 {
-    internal const string Scope = "Run/RunOnce (current user + machine, 32/64 bit), service images/DLLs, startup files, scheduled task executables";
+    internal const string Scope = "Run/RunOnce (current user + machine, 32/64 bit), Active Setup, service images/DLLs, startup files, scheduled task executables";
     internal Dictionary<string, List<string>> Paths { get; } = new(StringComparer.OrdinalIgnoreCase);
     internal List<string> Issues { get; } = [];
     private void Issue(string message) { if (Issues.Count < 32) Issues.Add(message); }
@@ -125,6 +125,17 @@ internal sealed class AutorunInventory
                         result.AddCommand(command, $"{hive}/{view}/{suffix}/{name}");
                 }
             }
+            using var components = root.OpenSubKey(@"Software\Microsoft\Active Setup\Installed Components", writable: false);
+            if (components is null) return;
+            var componentNames = components.GetSubKeyNames();
+            if (componentNames.Length > 1024) result.Issue("Active Setup component limit reached.");
+            foreach (var component in componentNames.Take(1024))
+            Read("Active Setup/" + component, () =>
+            {
+                using var key = components.OpenSubKey(component, writable: false);
+                if (key?.GetValue("StubPath", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string command)
+                    result.AddCommand(command, $"Active Setup/{hive}/{view}/{component}");
+            });
         });
         Read("Services", () =>
         {

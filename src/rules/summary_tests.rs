@@ -86,3 +86,34 @@ fn summary_matches_reference_conditions_including_fallback_mutations() {
         }
     }
 }
+
+#[test]
+fn indirect_anchor_requires_a_complete_pointer_and_retains_later_hits() {
+    let rules = RuleSet::compile(crate::masked!([
+        40, 47, 54, 63, 122, 51, 52, 62, 51, 40, 63, 57, 46, 122, 33, 122, 41, 46, 40, 51, 52, 61,
+        41, 96, 122, 126, 59, 122, 103, 122, 120, 0, 120, 122, 57, 53, 52, 62, 51, 46, 51, 53, 52,
+        96, 122, 126, 59, 122, 59, 46, 122, 47, 51, 52, 46, 105, 104, 114, 106, 34, 105, 57, 115,
+        122, 39
+    ]))
+    .unwrap();
+    let rule = &rules.rules[0];
+    let mut data = vec![0; 320];
+    data[1] = 90;
+    data[300] = data[1];
+    data[60..64].copy_from_slice(&300_u32.to_le_bytes());
+    let expected = rule.scan(&data).unwrap();
+    assert_eq!(expected.offsets["a"], [1, 300]);
+    assert_eq!(rules.scan_summary(&data), rules.scan(&data));
+    assert_eq!(rule.scan_selected(&data, true), Some(expected));
+
+    for address in [1_u32, 299, 320, u32::MAX] {
+        data[60..64].copy_from_slice(&address.to_le_bytes());
+        for len in [60, 61, 62, 63, data.len()] {
+            let input = &data[..len];
+            let matched = len >= 64 && address == 1;
+            assert_eq!(rule.matches(input), matched);
+            assert_eq!(!rules.scan_summary(input).is_empty(), matched);
+        }
+    }
+    assert_eq!(read_uint32_offset(&data, usize::MAX), None);
+}

@@ -1886,7 +1886,7 @@ public sealed class WindowTests
                     {
                         Assert.True(tile.Focus());
                         input.PressKey(key);
-                        Assert.False(overview.IsVisible);
+                        Assert.False(overview.IsVisible, $"Keyboard activation failed for {tileName} via {key}, focus {Keyboard.FocusedElement}.");
                         Assert.True(back.IsKeyboardFocused);
                         input.PressKey(key == Key.Enter ? Key.Escape : Key.Left, alt: key == Key.Space);
                         window.UpdateLayout();
@@ -3672,17 +3672,24 @@ public sealed class WindowTests
             this.window = window;
             source = Assert.IsType<HwndSource>(PresentationSource.FromVisual(window));
             Assert.True(GetKeyboardState(keyboard));
-            pressed = (byte[])keyboard.Clone(); pressed[1] = 0x80;
-            released = (byte[])keyboard.Clone(); released[1] = 0;
+            // Keep physical modifiers and buttons out of this test thread's
+            // synthetic gestures. Dispose restores the original state.
+            pressed = new byte[256]; pressed[1] = 0x80;
+            released = new byte[256];
             left = window.Left; top = window.Top;
             window.Left = 0; window.Top = 0;
             window.Activate();
-            // A headless desktop can refuse foreground activation after an
-            // owned window closes. Activate this HWND's input provider too.
-            SendMessageW(source.Handle, 0x0006, 1, 0); // WM_ACTIVATE / WA_ACTIVE
-            SendMessageW(source.Handle, 0x0007, 0, 0); // WM_SETFOCUS
+            ActivateProvider();
             Mouse.Capture(null);
             window.UpdateLayout();
+        }
+
+        // A layout or focus change can deactivate the provider between the
+        // initial window activation and the next gesture on a headless desktop.
+        private void ActivateProvider()
+        {
+            SendMessageW(source.Handle, 0x0006, 1, 0); // WM_ACTIVATE / WA_ACTIVE
+            SendMessageW(source.Handle, 0x0007, 0, 0); // WM_SETFOCUS
         }
 
         public Point Position(FrameworkElement element, Point offset) => source.CompositionTarget.TransformToDevice.Transform(element.TranslatePoint(offset, window));
@@ -3690,13 +3697,14 @@ public sealed class WindowTests
         public void PressKey(Key key, bool alt = false)
         {
             var virtualKey = KeyInterop.VirtualKeyFromKey(key);
-            var state = (byte[])keyboard.Clone();
+            var state = new byte[256];
             if (alt) state[0x12] = state[0xA4] = 0x80;
             state[virtualKey] = 0x80;
             Assert.True(SetKeyboardState(state));
             var context = alt ? 1 << 29 : 0;
             SendMessageW(source.Handle, alt ? 0x0104u : 0x0100u, (nuint)virtualKey, (nint)context);
-            PumpUntil(() => true);
+            // Dispatch both halves before pumping. A physical mouse move
+            // during Space can otherwise cancel the button's capture.
             state[virtualKey] = 0;
             Assert.True(SetKeyboardState(state));
             SendMessageW(source.Handle, alt ? 0x0105u : 0x0101u, (nuint)virtualKey,
@@ -3709,7 +3717,11 @@ public sealed class WindowTests
         {
             // WPF ignores the first move when the physical pointer is outside
             // an inactive HWND. Subtree capture still hit-tests the real controls.
-            if (message == 0x0200 && !buttonDown) Assert.True(Mouse.Capture(window, CaptureMode.SubTree));
+            if (message == 0x0200 && !buttonDown)
+            {
+                ActivateProvider();
+                Assert.True(Mouse.Capture(window, CaptureMode.SubTree));
+            }
             last = point; down = buttonDown;
             Assert.True(SetKeyboardState(buttonDown ? pressed : released));
             var coordinates = (nint)(((int)point.X & 0xffff) | (((int)point.Y & 0xffff) << 16));

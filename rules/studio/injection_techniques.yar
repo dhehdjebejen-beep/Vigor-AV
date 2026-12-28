@@ -16,7 +16,7 @@ rule vigor_remote_allocate_write_thread : injection_techniques windows attack_t1
         $signal_b = "WriteProcessMemory" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_remote_write_create_thread : injection_techniques windows attack_t1055 {
@@ -35,7 +35,7 @@ rule vigor_remote_write_create_thread : injection_techniques windows attack_t105
         $signal_b = "CreateRemoteThread" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_remote_apc_queueing : injection_techniques windows attack_t1055_004 {
@@ -54,7 +54,7 @@ rule vigor_remote_apc_queueing : injection_techniques windows attack_t1055_004 {
         $signal_b = "OpenProcess" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_thread_context_hijack : injection_techniques windows attack_t1055_003 {
@@ -73,7 +73,7 @@ rule vigor_thread_context_hijack : injection_techniques windows attack_t1055_003
         $signal_b = "SuspendThread" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_native_remote_thread_creation : injection_techniques windows attack_t1055 {
@@ -92,7 +92,7 @@ rule vigor_native_remote_thread_creation : injection_techniques windows attack_t
         $signal_b = "PROCESS_VM_WRITE" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_section_map_remote_process : injection_techniques windows attack_t1055 {
@@ -111,7 +111,7 @@ rule vigor_section_map_remote_process : injection_techniques windows attack_t105
         $signal_b = "PROCESS_VM_OPERATION" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_user_thread_remote_rtl : injection_techniques windows attack_t1055 {
@@ -130,7 +130,7 @@ rule vigor_user_thread_remote_rtl : injection_techniques windows attack_t1055 {
         $signal_b = "OpenProcess" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_process_hollowing_unmap_allocate : injection_techniques windows attack_t1055_012 {
@@ -149,7 +149,7 @@ rule vigor_process_hollowing_unmap_allocate : injection_techniques windows attac
         $signal_b = "VirtualAllocEx" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_remote_protection_change_write : injection_techniques windows attack_t1055 {
@@ -222,7 +222,7 @@ rule vigor_remote_module_load_pair : injection_techniques windows attack_t1055_0
         $signal_b = "LoadLibraryA" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_native_apc_remote_queue : injection_techniques windows attack_t1055_004 {
@@ -241,7 +241,7 @@ rule vigor_native_apc_remote_queue : injection_techniques windows attack_t1055_0
         $signal_b = "OpenThread" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_thread_resume_context : injection_techniques windows attack_t1055_003 {
@@ -260,7 +260,7 @@ rule vigor_thread_resume_context : injection_techniques windows attack_t1055_003
         $signal_b = "NtResumeThread" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_suspended_process_unmap : injection_techniques windows attack_t1055_012 {
@@ -279,7 +279,7 @@ rule vigor_suspended_process_unmap : injection_techniques windows attack_t1055_0
         $signal_b = "NtUnmapViewOfSection" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_reflective_dll_loader : injection_techniques windows attack_t1055_001 {
@@ -298,7 +298,7 @@ rule vigor_reflective_dll_loader : injection_techniques windows attack_t1055_001
         $signal_b = "GetProcAddress" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_native_section_remote_map : injection_techniques windows attack_t1055 {
@@ -317,7 +317,7 @@ rule vigor_native_section_remote_map : injection_techniques windows attack_t1055
         $signal_b = "NtMapViewOfSection" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_setwindowhook_remote_library : injection_techniques windows attack_t1055_001 {
@@ -336,7 +336,7 @@ rule vigor_setwindowhook_remote_library : injection_techniques windows attack_t1
         $signal_b = "LoadLibraryW" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_native_memory_write_thread : injection_techniques windows attack_t1055_002 {
@@ -355,7 +355,7 @@ rule vigor_native_memory_write_thread : injection_techniques windows attack_t105
         $signal_b = "NtCreateThreadEx" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_transactional_image_section : injection_techniques windows attack_t1055_013 {
@@ -374,7 +374,7 @@ rule vigor_transactional_image_section : injection_techniques windows attack_t10
         $signal_b = "SEC_IMAGE" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_remote_dll_unicode_path : injection_techniques windows attack_t1055_001 {
@@ -393,7 +393,7 @@ rule vigor_remote_dll_unicode_path : injection_techniques windows attack_t1055_0
         $signal_b = "LoadLibraryW" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_extra_window_memory_write : injection_techniques windows attack_t1055_011 {
@@ -412,5 +412,5 @@ rule vigor_extra_window_memory_write : injection_techniques windows attack_t1055
         $signal_b = "WriteProcessMemory" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }

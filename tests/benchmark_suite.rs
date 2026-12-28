@@ -726,15 +726,25 @@ fn yara_rules() -> RuleSet {
 fn pattern_anchor_offsets(
     condition: &Condition,
     offsets: &mut std::collections::BTreeMap<String, usize>,
+    bytes: &mut Vec<u8>,
 ) {
     match condition {
         Condition::PatternAt { pattern, offset } => {
             offsets.insert(pattern.clone(), *offset);
         }
-        Condition::Not(inner) => pattern_anchor_offsets(inner, offsets),
-        Condition::And(left, right) | Condition::Or(left, right) => {
-            pattern_anchor_offsets(left, offsets);
-            pattern_anchor_offsets(right, offsets);
+        Condition::PatternAtUint32 {
+            pattern,
+            address: 0x3c,
+        } => {
+            *bytes = pe_fixture::minimal(false);
+            offsets.insert(pattern.clone(), pe_fixture::PE);
+        }
+        // Alternative format headers (e.g. DEX and ZIP) occupy the same bytes.
+        // Choose the first branch and let the real matcher verify the result.
+        Condition::Or(left, _) => pattern_anchor_offsets(left, offsets, bytes),
+        Condition::And(left, right) => {
+            pattern_anchor_offsets(left, offsets, bytes);
+            pattern_anchor_offsets(right, offsets, bytes);
         }
         _ => {}
     }
@@ -742,12 +752,12 @@ fn pattern_anchor_offsets(
 
 fn synthetic_rule_fixture(rule: &Rule) -> Option<Vec<u8>> {
     let mut anchored = std::collections::BTreeMap::new();
-    pattern_anchor_offsets(&rule.condition, &mut anchored);
+    let mut bytes = Vec::new();
+    pattern_anchor_offsets(&rule.condition, &mut anchored, &mut bytes);
     let mut patterns: Vec<_> = rule.strings.iter().collect();
     patterns.sort_by_key(|pattern| !anchored.contains_key(&pattern.identifier));
 
-    let mut bytes = Vec::new();
-    let mut cursor = 0usize;
+    let mut cursor = bytes.len();
     for pattern in patterns {
         let value = match &pattern.kind {
             PatternKind::Text(text) if text.is_ascii() => {
@@ -788,10 +798,11 @@ fn add_imported_format_cases(cases: &mut Vec<ThreatFixture>, rules: &RuleSet) {
         ("pdf_phishing", "pdf-phishing.pdf"),
         ("java_malicious", "java-loader.class"),
         ("office_macros", "office-macro.docm"),
+        ("cloud_container_abuse", "workload.txt"),
         ("android_dex", "android-loader.dex"),
-        ("x64_shellcode", "x64-stub.bin"),
-        ("stealer", "credential-collection.bin"),
-        ("rat", "remote-control.bin"),
+        ("shellcode_x64", "x64-stub.bin"),
+        ("infostealers", "credential-collection.bin"),
+        ("rats_c2", "remote-control.bin"),
         ("ransomware_indicators", "ransomware-behavior.bin"),
         ("webshells", "webshell.php"),
         ("lolbins", "living-off-the-land.ps1"),
@@ -932,7 +943,8 @@ fn modular_rulepack_benchmark_reports_positive_mib_per_second() {
 
     assert!(mib_per_second.is_finite() && mib_per_second > 0.0);
     println!(
-        "681-rule matcher throughput: {mib_per_second:.2} MiB/s ({SIZE} bytes, {} matches)",
+        "{}-rule matcher throughput: {mib_per_second:.2} MiB/s ({SIZE} bytes, {} matches)",
+        rules.rules.len(),
         matches.len()
     );
 }

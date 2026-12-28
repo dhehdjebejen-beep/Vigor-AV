@@ -362,7 +362,7 @@ fn jar_capability_roles_stay_in_their_own_class() {
 #[test]
 fn ordinary_form_rules_require_each_account_lure_and_keep_the_full_rulepack() {
     let rules = builtin_rules();
-    assert_eq!(rules.rules.len(), 681);
+    assert_eq!(rules.rules.len(), 1_243);
     for (name, atom) in [
         ("vigor_pdf_form_submit_post_flag", "/Flags 4"),
         ("vigor_pdf_annotation_action_submit", "/Type /Annot"),

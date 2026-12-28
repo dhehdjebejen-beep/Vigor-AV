@@ -29,7 +29,7 @@ public sealed class DesktopVisualQaTests
     {
         var terms = new HashSet<string>(StringComparer.Ordinal)
         {
-            "ACK", "API", "ASCII", "ATT", "CFG", "CK", "Ctrl", "DPAPI", "Enter", "FIN", "Forge", "HEX",
+            "ACK", "API", "ASCII", "ATT", "CFG", "CK", "CSCB", "Ctrl", "DPAPI", "Enter", "FIN", "Forge", "HEX",
             "HTML", "IOC", "IP", "Java", "MITRE", "PDF", "PE", "PID", "PowerShell", "Run", "RunOnce",
             "SHA", "SYN", "Scanner", "TCB", "TCP", "UDP", "Vigor", "VirusTotal", "Windows", "YARA",
             "hosts", "localhost", "html", "json", "rule", "vq", "yar", "yara"

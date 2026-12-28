@@ -6,6 +6,10 @@
 
 It performs deep multi-format static inspection, YARA rule evaluation, x86/x64 disassembly, fuzzy hashing, Authenticode signature verification, threat-feed hash/certificate matching (`abuse.ch`), encrypted local quarantine (`ChaCha20` + Windows `DPAPI`), and read-only Windows system health auditing — **without ever executing scanned files**.
 
+**Build 134 · Windows x64 · 1,243 built-in rules** · [0 open P1 and 0 open P2 findings](VIGOR_BUG_REPORT.md)
+
+Quick Triage checks startup folders, registry autoruns and scheduled tasks for persistence. Static analysis flags HTML smuggling when decoding and file construction occur in one script, inspects OLE2 macros and MSI tables, and reads compressed PDF objects. The desktop verifies embedded and catalog Authenticode signatures using cached Windows trust without revocation checks. A valid signature leaves findings visible.
+
 ![Vigor Scanner Dashboard](docs/images/dashboard.png)
 
 ---
@@ -22,7 +26,7 @@ flowchart TB
         H --> P["Format Parsers<br/>PE/ELF · PDF · Java/JAR · OOXML/OLE2 · LNK · EML · DEX"]
         P --> D["x86/x64 Static Disassembler<br/>CFG · Syscalls · PEB/TEB · API Hashing · Decryption Loops"]
         P --> Y["Pure-Rust YARA Engine<br/>XOR-Packed Built-In Rules + Custom/External .yar"]
-        DB & D & Y --> S["Multi-Signal Zero-FP Scorer<br/>Corroborated Heuristics + Signed Binary Awareness"]
+        DB & D & Y --> S["Multi-Signal Scorer<br/>Corroborated Heuristics + Signed Binary Awareness"]
     end
 
     CLI --> Engine
@@ -38,7 +42,7 @@ flowchart TB
 - **Zero `unsafe` blocks** in the entire Rust scanner crate (`Cargo.toml` enforces `unsafe_code = "forbid"`).
 - **Read-only file handling:** scanned targets are never executed, mapped as executable, or modified in place.
 - **Bounded-memory streaming:** enforces configurable file-size ceilings (`--max-file-size`, default `100 MiB`) and worker thread caps (`1..2` threads) to stay fast and predictable on ordinary desktops.
-- **Minimal dependency footprint:** only 6 permissive-licensed Rust crates (`chacha20`, `getrandom`, `zeroize`, `sysinfo`, `winreg`, `windows-dpapi`).
+- [Audited parser dependencies](docs/LIBRARY_SECURITY_AUDIT.md) — HTML `html5gum 0.9.2`, XML `quick-xml 0.43.0`, DEFLATE `miniz_oxide 0.9.1`, OLE2 `cfb 0.17.0`.
 
 ### 2. Multi-Format Deep Static Parsers
 - **PE / ELF executables:** header/section anomalies, entropy profiling, import/export analysis, Authenticode certificate extraction, CLR `.NET` metadata inspection, overlay/packer detection.
@@ -53,7 +57,7 @@ flowchart TB
   - **1,114,258+ SHA-256 file hashes + 481 malicious code-signing certificate hashes** fit in **~35 MB on disk** and **~48 MB RAM** at runtime with microsecond lookups.
   - Protected on disk by a SHA-256 integrity manifest (`data/feeds.vdb.manifest`).
 
-### 4. Multi-Signal Scoring & Zero-False-Positive Calibration
+### 4. Multi-Signal Scoring & False-Positive Calibration
 - Combines threat-feed matches, YARA rule hits, Authenticode validity, format anomalies, and behavioral indicators into a transparent `0–100` risk score with human-readable explanations.
 - Lone generic API imports never trigger high-severity verdicts on legitimate signed system/developer software without corroborating anomalies (packing, missing/invalid signature, suspicious IOCs, or YARA matches).
 - **Optional VirusTotal hash lookup:** opens hash-only lookups in the browser without uploading private files.
@@ -89,17 +93,20 @@ flowchart TB
 Download the self-contained `VigorScanner.exe` and the latest `feeds.vdb` from **GitHub Releases**, or build from source below.
 
 ### Build From Source (Windows x64)
-Requirements: **Rust (Edition 2024 / Cargo)** and **.NET 8 SDK**.
+Requirements: **Rust (Edition 2024 / Cargo)**, **.NET 8 SDK**, Python 3 and Node.js.
 
 ```powershell
 # Run Rust unit & integration tests
-cargo test -j 2
+cargo test -j 1
 
 # Run WPF GUI & core tests
-dotnet test VigorGui/VigorGui.sln -c Release -m:2
+dotnet test VigorGui/VigorGui.sln -c Release -m:1 --disable-build-servers
 
 # Build self-contained desktop package into dist/
-powershell -ExecutionPolicy Bypass -File .\build_release.ps1 -SelfContained
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build_release.ps1 -SelfContained
+
+# Live read-only Windows Quick Triage
+./dist/engine/vigor_scanner.exe scan . --profile quick --system-triage --threads 1 --json -
 ```
 
 ### Build or Update the Threat Database (`data/feeds.vdb`)

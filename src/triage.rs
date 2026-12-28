@@ -21,8 +21,8 @@ const DOWNLOAD_EXTENSIONS: &[&str] = &[
     "apk", "bat", "cab", "chm", "class", "cmd", "com", "csv", "doc", "docm", "docx", "dot", "dotm",
     "eml", "exe", "hta", "htm", "html", "jar", "js", "jse", "lnk", "mht", "mhtml", "msi", "msp",
     "odp", "ods", "odt", "pdf", "pot", "potm", "potx", "pps", "ppt", "pptm", "pptx", "ps1", "psm1",
-    "py", "pyw", "reg", "rtf", "scr", "sct", "sh", "sys", "url", "vb", "vbe", "vbs", "ws", "wsc",
-    "wsf", "wsh", "xls", "xlsb", "xlsm", "xlsx", "xlt", "xltm", "xltx", "zip", "txt",
+    "py", "pyw", "reg", "rtf", "scr", "sct", "svg", "sh", "sys", "url", "vb", "vbe", "vbs", "ws",
+    "wsc", "wsf", "wsh", "xls", "xlsb", "xlsm", "xlsx", "xlt", "xltm", "xltx", "zip", "txt",
 ];
 
 const CACHE_DIRECTORIES: &[&str] = &[
@@ -88,7 +88,9 @@ fn collect_quick_candidates(
     );
     #[cfg(windows)]
     if !cancelled() {
-        live_process_audit = Some(collect_windows_locations(&mut candidates, cancelled));
+        let mut audit = collect_windows_locations(&mut candidates, cancelled);
+        windows::select_startup_files(&mut candidates, &mut audit, cancelled);
+        live_process_audit = Some(audit);
     }
     #[cfg(target_os = "linux")]
     if !cancelled() {
@@ -412,13 +414,19 @@ fn collect_windows_locations(
     output: &mut BTreeSet<PathBuf>,
     cancelled: &impl Fn() -> bool,
 ) -> crate::system_health::Audit {
-    let (images, audit) = crate::system_health::processes::inventory(cancelled);
+    let (images, mut audit) = crate::system_health::processes::inventory(cancelled);
     output.extend(images);
-    windows::collect_autorun_images(output, cancelled);
+    if !cancelled() {
+        crate::system_health::audit_startup(&mut audit);
+        // Autorun inventory below already checks IFEO in both registry views.
+        crate::system_health::registry::audit_system(&mut audit, true);
+    }
+    windows::collect_autorun_images(output, &mut audit, cancelled);
     if let Some(system_root) = std::env::var_os("SystemRoot") {
         collect_task_images(
             &PathBuf::from(system_root).join("System32/Tasks"),
             output,
+            &mut audit,
             cancelled,
         );
     }
@@ -428,24 +436,45 @@ fn collect_windows_locations(
 /// Scheduled task XML is inspected as data. Avoid starting another platform
 /// service/query just to enumerate its executable actions.
 #[cfg(windows)]
-fn collect_task_images(root: &Path, output: &mut BTreeSet<PathBuf>, cancelled: &impl Fn() -> bool) {
-    const MAX_TASKS: usize = 512;
+fn collect_task_images(
+    root: &Path,
+    output: &mut BTreeSet<PathBuf>,
+    audit: &mut crate::system_health::Audit,
+    cancelled: &impl Fn() -> bool,
+) {
+    const MAX_TASKS: usize = 2048;
+    let mut remaining = 16 * 1024 * 1024u64;
     const MAX_TASK_BYTES: u64 = 128 * 1024;
     let started = Instant::now();
     let mut directories = vec![(root.to_path_buf(), 0)];
+    let mut partial = false;
     let mut visited = 0;
     while let Some((directory, depth)) = directories.pop() {
+        if cancelled() {
+            return;
+        }
+        if !fs::symlink_metadata(&directory).is_ok_and(|m| m.is_dir() && !is_link(&m)) {
+            continue;
+        }
         let Ok(entries) = fs::read_dir(directory) else {
+            partial = true;
             continue;
         };
-        for entry in entries.flatten() {
+        for entry in entries {
             if cancelled()
                 || visited >= MAX_TASKS
-                || started.elapsed() >= Duration::from_millis(250)
+                || started.elapsed() >= Duration::from_secs(2)
+                || remaining == 0
             {
+                audit
+                    .issues
+                    .push("Scheduled task discovery stopped early".into());
                 return;
             }
             visited += 1;
+            let Ok(entry) = entry else {
+                continue;
+            };
             let Ok(metadata) = entry.metadata() else {
                 continue;
             };
@@ -455,54 +484,89 @@ fn collect_task_images(root: &Path, output: &mut BTreeSet<PathBuf>, cancelled: &
             if metadata.is_dir() {
                 if depth < 8 {
                     directories.push((entry.path(), depth + 1));
+                } else {
+                    partial = true;
                 }
-            } else if metadata.is_file() && metadata.len() <= MAX_TASK_BYTES {
+            } else if metadata.is_file() && metadata.len() > MAX_TASK_BYTES {
+                partial = true;
+            } else if metadata.is_file() {
                 let Ok(mut file) = crate::hardening::open_read_only_regular(entry.path()) else {
+                    partial = true;
                     continue;
                 };
                 let mut bytes = Vec::new();
-                if file
-                    .by_ref()
-                    .take(MAX_TASK_BYTES + 1)
-                    .read_to_end(&mut bytes)
-                    .is_err()
+                let cap = remaining.min(MAX_TASK_BYTES + 1);
+                let read = file.by_ref().take(cap).read_to_end(&mut bytes);
+                remaining -= bytes.len() as u64;
+                if read.is_err()
+                    || bytes.len() as u64 != metadata.len()
                     || bytes.len() as u64 > MAX_TASK_BYTES
                 {
+                    partial = true;
                     continue;
                 }
-                for path in task_command_paths(&bytes) {
-                    add_candidate(output, &path);
+                match task_actions(&bytes) {
+                    Some(actions) => {
+                        for (image, arguments) in actions {
+                            let args = crate::system_health::processes::task_tokens(&arguments);
+                            if crate::system_health::processes::suspicious_task(&image, &args) {
+                                audit.observations.push(crate::system_health::Observation {
+                                    rule_id: "task.suspicious_action".into(),
+                                    location: entry.path().display().to_string(),
+                                    explanation: "Scheduled action uses a temporary target or suspicious interpreter arguments. Review the task definition".into(),
+                                });
+                            }
+                            windows::add_image(output, &image);
+                        }
+                    }
+                    None => audit
+                        .issues
+                        .push(format!("Incomplete task XML: {}", entry.path().display())),
                 }
             }
         }
     }
+    if partial {
+        audit
+            .issues
+            .push("Some scheduled tasks exceeded limits or could not be read".into());
+    }
 }
 
 #[cfg(windows)]
-fn task_command_paths(bytes: &[u8]) -> Vec<PathBuf> {
+fn task_actions(bytes: &[u8]) -> Option<Vec<(PathBuf, String)>> {
     let text = if let Some(bytes) = bytes.strip_prefix(&[0xff, 0xfe]) {
-        String::from_utf16_lossy(
+        if !bytes.len().is_multiple_of(2) {
+            return None;
+        }
+        String::from_utf16(
             &bytes
                 .chunks_exact(2)
                 .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
                 .collect::<Vec<_>>(),
         )
+        .ok()?
     } else {
-        String::from_utf8_lossy(bytes).into_owned()
+        std::str::from_utf8(bytes).ok()?.to_owned()
     };
-    text.split("<Command>")
-        .skip(1)
-        .take(32)
-        .filter_map(|part| {
-            let command = part.split_once("</Command>")?.0;
-            let command = command
-                .replace("&quot;", "\"")
-                .replace("&apos;", "'")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&amp;", "&");
-            command_path(&command)
-        })
+    Some(
+        crate::parsers::markup::task_actions(&text)
+            .ok()?
+            .into_iter()
+            .filter_map(|(command, args)| {
+                let image = expand_windows_path(command.trim_matches('"'));
+                (!image.is_empty()).then(|| (PathBuf::from(image), args))
+            })
+            .collect(),
+    )
+}
+
+#[cfg(all(test, windows))]
+fn task_command_paths(bytes: &[u8]) -> Vec<PathBuf> {
+    task_actions(bytes)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|a| a.0)
         .collect()
 }
 
@@ -529,7 +593,12 @@ fn command_path(value: &str) -> Option<PathBuf> {
 fn expand_windows_path(value: &str) -> String {
     let mut expanded = String::new();
     let mut remaining = value;
+    let mut substitutions = 0;
     while let Some(start) = remaining.find('%') {
+        substitutions += 1;
+        if substitutions > 64 || expanded.len() > 32768 {
+            return String::new();
+        }
         expanded.push_str(&remaining[..start]);
         let Some(end) = remaining[start + 1..].find('%') else {
             remaining = &remaining[start..];
@@ -541,6 +610,9 @@ fn expand_windows_path(value: &str) -> String {
             Err(_) => expanded.push_str(&remaining[start..start + end + 2]),
         }
         remaining = &remaining[start + end + 2..];
+    }
+    if expanded.len() + remaining.len() > 32768 {
+        return String::new();
     }
     expanded.push_str(remaining);
     // Service ImagePath values also use these native Windows prefixes.
@@ -803,6 +875,10 @@ mod tests {
         {
             assert!(candidates.contains(user_startup.parent().unwrap()));
             assert!(candidates.contains(machine_startup.parent().unwrap()));
+            windows::select_startup_files(&mut candidates, &mut Default::default(), &|| false);
+            assert!(candidates.contains(&user_startup));
+            assert!(candidates.contains(&machine_startup));
+            assert!(!candidates.contains(user_startup.parent().unwrap()));
         }
         #[cfg(target_os = "linux")]
         {

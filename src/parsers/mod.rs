@@ -7,7 +7,7 @@ pub mod dex;
 pub mod elf;
 pub mod java;
 pub mod macho;
-mod markup;
+pub(crate) mod markup;
 mod network;
 pub mod office;
 pub mod pdf;

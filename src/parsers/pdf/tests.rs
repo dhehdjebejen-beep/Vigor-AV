@@ -896,3 +896,85 @@ fn xfa_password_submission_is_scoped_to_referenced_template_packets() {
         assert!(result.findings.is_empty());
     }
 }
+
+#[test]
+fn wave3_ascii_chains_expand_object_actions_and_urls() {
+    fn ascii85(bytes: &[u8]) -> String {
+        let mut out = String::new();
+        for part in bytes.chunks(4) {
+            let mut word = [0; 4];
+            word[..part.len()].copy_from_slice(part);
+            let mut n = u32::from_be_bytes(word);
+            let mut buf = [0; 5];
+            for digit in buf.iter_mut().rev() {
+                *digit = (n % 85) as u8 + 33;
+                n /= 85;
+            }
+            out.push_str(std::str::from_utf8(&buf[..part.len() + 1]).unwrap());
+        }
+        out + "~>"
+    }
+    let data = crate::masked!([
+        109, 122, 106, 122, 102, 102, 122, 117, 21, 42, 63, 52, 27, 57, 46, 51, 53, 52, 122, 102,
+        102, 122, 117, 9, 122, 117, 16, 59, 44, 59, 9, 57, 40, 51, 42, 46, 122, 100, 100, 122, 117,
+        20, 63, 34, 46, 122, 102, 102, 122, 117, 9, 122, 117, 22, 59, 47, 52, 57, 50, 122, 100,
+        100, 122, 117, 14, 35, 42, 63, 122, 117, 31, 55, 56, 63, 62, 62, 63, 62, 28, 51, 54, 63,
+        122, 117, 15, 8, 19, 122, 114, 50, 46, 46, 42, 41, 96, 117, 117, 40, 63, 42, 53, 40, 46,
+        116, 51, 52, 44, 59, 54, 51, 62, 117, 60, 51, 54, 63, 115, 122, 100, 100
+    ]);
+    let compressed = stored_zlib(data.as_bytes());
+    let hex = compressed
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect::<String>()
+        + ">";
+    for (name, encoded) in [
+        ("ASCIIHexDecode", hex),
+        ("ASCII85Decode", ascii85(&compressed)),
+    ] {
+        let dict = crate::masked!([
+            102, 102, 122, 117, 14, 35, 42, 63, 122, 117, 21, 56, 48, 9, 46, 55, 122, 117, 28, 51,
+            40, 41, 46, 122, 110, 122, 117, 20, 122, 107, 122, 117, 22, 63, 52, 61, 46, 50
+        ]);
+        let obj = format!(
+            "{dict} {} /Filter [/{name} /FlateDecode] >>\nstream\n{encoded}\nendstream",
+            encoded.len()
+        );
+        let report = PdfAnalyzer::analyze(&pdf(&[obj.into_bytes()])).unwrap();
+        assert!(report.complete, "{:?}", report.issues);
+        assert!(report.objects.iter().any(|o| o.number == 7));
+        for id in [
+            "pdf.open_action",
+            "pdf.javascript",
+            "pdf.launch_action",
+            "pdf.active_attachment",
+        ] {
+            assert!(
+                report.findings.iter().any(|f| f.rule_id == id),
+                "{id} {report:?}"
+            );
+        }
+        assert!(
+            report
+                .urls
+                .iter()
+                .any(|u| u.value == "https://report.invalid/file")
+        );
+    }
+}
+
+#[test]
+fn wave3_object_stream_literal_names_are_inert() {
+    let data = crate::masked!([
+        109, 122, 106, 122, 102, 102, 122, 117, 14, 51, 46, 54, 63, 122, 114, 27, 56, 53, 47, 46,
+        122, 117, 22, 59, 47, 52, 57, 50, 122, 59, 52, 62, 122, 117, 16, 59, 44, 59, 9, 57, 40, 51,
+        42, 46, 115, 122, 100, 100
+    ]);
+    let header = crate::masked!([
+        102, 102, 122, 117, 14, 35, 42, 63, 122, 117, 21, 56, 48, 9, 46, 55, 122, 117, 28, 51, 40,
+        41, 46, 122, 110, 122, 117, 20, 122, 107, 122, 117, 22, 63, 52, 61, 46, 50
+    ]);
+    let obj = format!("{header} {} >>\nstream\n{data}\nendstream", data.len());
+    let report = PdfAnalyzer::analyze(&pdf(&[obj.into_bytes()])).unwrap();
+    assert!(report.complete && report.score == 0, "{report:?}");
+}

@@ -6,7 +6,7 @@ use vigor_scanner::rules::builtin_rules;
 #[test]
 fn new_rules_detect_every_combination_in_ascii_wide_and_mixed_case() {
     let rules = builtin_rules();
-    assert_eq!(rules.rules.len(), 681);
+    assert_eq!(rules.rules.len(), 1_243);
     assert!(fixtures::CASES.len() >= 35);
     for (name, atoms) in fixtures::CASES.iter() {
         let text = atoms.join(" ; ");

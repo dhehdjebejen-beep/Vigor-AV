@@ -371,6 +371,23 @@ fn encrypted_loading_requires_all_qualified_roles_and_ignores_plain_strings() {
 }
 
 #[test]
+fn android_cipher_rule_requires_class_resolution() {
+    let rules = builtin_rules();
+    let rule = rules
+        .rule("vigor_android_dex_memory_cipher_loader")
+        .unwrap();
+    let methods = dex_methods();
+    for missing in 0..=methods.len() {
+        let mut partial = methods.clone();
+        if missing < partial.len() {
+            partial.remove(missing);
+        }
+        let bytes = deep::dex(&refs(&partial), &[]);
+        assert_eq!(rule.matches(&bytes), missing == methods.len());
+    }
+}
+
+#[test]
 fn encrypted_dex_member_scores_are_deduplicated_and_roles_never_cross_members() {
     let methods = dex_methods();
     let bytes = deep::dex(&refs(&methods), &[]);

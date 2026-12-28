@@ -1,7 +1,7 @@
 //! Bounded, read-only PDF structure and phishing analysis.
 //!
 //! This is a static triage parser, not a renderer. It indexes indirect objects,
-//! follows references for link annotations, decodes single FlateDecode streams,
+//! follows references for link annotations, expands filtered object streams,
 //! and treats every decoded byte as inert input.
 
 use std::io::{Cursor, Read, Seek};
@@ -66,6 +66,7 @@ pub struct PdfAnalysis {
     pub has_xref: bool,
     pub xref_entries: Vec<PdfXrefEntry>,
     pub objects: Vec<PdfObject>,
+    pub object_streams: usize,
     pub urls: Vec<PdfUrl>,
     pub issues: Vec<PdfIssue>,
     pub score: u8,
@@ -208,6 +209,7 @@ impl PdfAnalyzer {
             complete: true,
             has_xref: xref_error.is_none(),
             xref_entries,
+            object_streams: parsed.iter().filter(|o| is_object_stream(o)).count(),
             objects: parsed
                 .iter()
                 .map(|object| PdfObject {
@@ -239,7 +241,12 @@ impl PdfAnalyzer {
                 ));
             }
             collect_object_signals(object, &mut indicators, &mut result.urls, &mut text);
-            if let Some(stream) = &object.decoded {
+            // Object streams already contributed their individual parsed tokens.
+            // Scanning the raw container again would interpret names in strings
+            // and comments as actions and duplicate URL evidence.
+            if let Some(stream) = &object.decoded
+                && !is_object_stream(object)
+            {
                 if text.len() < MAX_TEXT_BYTES {
                     let available = MAX_TEXT_BYTES - text.len();
                     text.push_str(&String::from_utf8_lossy(
@@ -696,6 +703,7 @@ struct Indicators<'a> {
     open_action: Option<u64>,
     additional_action: Option<u64>,
     launch: Option<u64>,
+    embedded: Option<u64>,
     rich_media: Option<u64>,
     form_field: bool,
     displays: Vec<DisplayLink<'a>>,
@@ -705,6 +713,13 @@ struct Indicators<'a> {
     /// prose.
     action_urls: Vec<(String, u64)>,
     hidden_links: Vec<u64>,
+}
+
+fn is_object_stream(object: &Object) -> bool {
+    stream_entry(&object.tokens, "Type")
+        .ok()
+        .flatten()
+        .is_some_and(|value| pdf_name(Some(value), "ObjStm"))
 }
 
 struct Parser<'a> {
@@ -780,11 +795,7 @@ impl<'a> Parser<'a> {
                     "PDF object-stream analysis cancelled",
                 ));
             }
-            let is_object_stream = stream_entry(&container.tokens, "Type")
-                .ok()
-                .flatten()
-                .is_some_and(|value| pdf_name(Some(value), "ObjStm"));
-            if !is_object_stream {
+            if !is_object_stream(container) {
                 continue;
             }
             let Some(data) = container.decoded.as_deref() else {
@@ -843,10 +854,18 @@ impl<'a> Parser<'a> {
                     "invalid PDF object-stream header size",
                 )
             })?;
+        let header = &data[..first];
         let mut cursor = 0usize;
         let mut entries = Vec::with_capacity(count);
-        for _ in 0..count {
-            let number = next_pdf_field(data, &mut cursor)
+        for index in 0..count {
+            if index % 256 == 0 && (self.cancelled)() {
+                return Err(AnalysisError::new(
+                    container.offset as u64,
+                    AnalysisErrorKind::Cancelled,
+                    "PDF object header analysis cancelled",
+                ));
+            }
+            let number = next_pdf_field(header, &mut cursor)
                 .and_then(parse_decimal)
                 .and_then(|value| u32::try_from(value).ok())
                 .filter(|number| *number != 0)
@@ -856,7 +875,7 @@ impl<'a> Parser<'a> {
                         "invalid object number in PDF object-stream header",
                     )
                 })?;
-            let offset = next_pdf_field(data, &mut cursor)
+            let offset = next_pdf_field(header, &mut cursor)
                 .and_then(parse_decimal)
                 .and_then(|value| usize::try_from(value).ok())
                 .filter(|offset| *offset < data.len().saturating_sub(first))
@@ -939,6 +958,12 @@ impl<'a> Parser<'a> {
                 // Anchor evidence to the containing stream object instead.
                 token.offset = container.offset;
                 tokens.push(token);
+            }
+            if tokens.is_empty() {
+                return Err(AnalysisError::malformed(
+                    container.offset as u64,
+                    "empty compressed PDF object",
+                ));
             }
             output.push(Object {
                 number,
@@ -1145,6 +1170,7 @@ fn collect_object_signals<'a>(
             "OpenAction" => Some(&mut indicators.open_action),
             "AA" => Some(&mut indicators.additional_action),
             "Launch" => Some(&mut indicators.launch),
+            "EmbeddedFile" => Some(&mut indicators.embedded),
             "RichMedia" => Some(&mut indicators.rich_media),
             _ => None,
         };
@@ -1197,6 +1223,7 @@ fn collect_decoded_names(
                 "OpenAction" => Some(&mut indicators.open_action),
                 "AA" => Some(&mut indicators.additional_action),
                 "Launch" => Some(&mut indicators.launch),
+                "EmbeddedFile" => Some(&mut indicators.embedded),
                 "RichMedia" => Some(&mut indicators.rich_media),
                 _ => None,
             };
@@ -1279,6 +1306,16 @@ fn analyze_phishing(text: &str, urls: &[PdfUrl], signals: &Indicators, result: &
             35,
             Some(offset),
             "PDF contains a Launch action that can open an external payload",
+        );
+    }
+    if let Some(offset) = signals.embedded
+        && (signals.launch.is_some() || signals.javascript.is_some())
+    {
+        result.finding(
+            "active_attachment",
+            0,
+            Some(offset),
+            "Embedded file marker in a PDF containing active actions",
         );
     }
     // Attachments are routine PDF content. Executable-disguise checks above
@@ -1860,44 +1897,8 @@ fn parse_decimal(bytes: &[u8]) -> Option<u64> {
     std::str::from_utf8(bytes).ok()?.parse().ok()
 }
 
-fn decode_zlib(
-    input: &[u8],
-    output_limit: usize,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<Vec<u8>, AnalysisError> {
-    if input.len() < 6 {
-        return Err(AnalysisError::malformed(0, "truncated zlib stream"));
-    }
-    let cmf = input[0];
-    let flg = input[1];
-    if cmf & 0x0f != 8
-        || cmf >> 4 > 7
-        || (u16::from(cmf) * 256 + u16::from(flg)) % 31 != 0
-        || flg & 0x20 != 0
-    {
-        return Err(AnalysisError::malformed(
-            0,
-            "invalid or unsupported zlib header",
-        ));
-    }
-    let compressed = &input[2..input.len() - 4];
-    let (output, consumed) = deflate::inflate_prefix(compressed, output_limit, cancelled)?;
-    if consumed != compressed.len() {
-        return Err(AnalysisError::malformed(
-            consumed as u64 + 2,
-            "trailing bytes in zlib stream",
-        ));
-    }
-    let expected = u32::from_be_bytes(input[input.len() - 4..].try_into().unwrap_or([0; 4]));
-    if adler32(&output) != expected {
-        return Err(AnalysisError::malformed(
-            (input.len() - 4) as u64,
-            "zlib Adler-32 checksum mismatch",
-        ));
-    }
-    Ok(output)
-}
-
+// Independent fixture checksum for the PDF stream tests.
+#[cfg(test)]
 fn adler32(bytes: &[u8]) -> u32 {
     let (mut a, mut b) = (1u32, 0u32);
     for chunk in bytes.chunks(5552) {
@@ -2145,7 +2146,7 @@ fn decode_stream(
     for filter in &filters {
         let limit = MAX_STREAM_OUTPUT.min(MAX_TOTAL_DECODED.saturating_sub(*used));
         let output = match *filter {
-            "FlateDecode" | "Fl" => decode_zlib(&data, limit, cancelled),
+            "FlateDecode" | "Fl" => deflate::decode_zlib(&data, limit, cancelled),
             "ASCIIHexDecode" | "AHx" => decode_ascii(&data, false, limit, cancelled),
             "ASCII85Decode" | "A85" => decode_ascii(&data, true, limit, cancelled),
             "RunLengthDecode" | "RL" => decode_run_length(&data, limit, cancelled),
@@ -3013,6 +3014,7 @@ mod object_stream_tests {
 
         let benign = object_stream_pdf(b"/Type /Page /Contents (annual report)");
         let result = PdfAnalyzer::analyze(&benign).unwrap();
+        assert_eq!(result.object_streams, 1);
         assert!(result.complete, "{:?}", result.issues);
         assert_eq!(result.score, 0);
         assert!(result.findings.is_empty());

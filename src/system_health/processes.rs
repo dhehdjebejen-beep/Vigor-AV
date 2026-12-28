@@ -377,6 +377,91 @@ fn shell_arguments(args: &[String]) -> ShellArguments<'_> {
     invocation
 }
 
+#[cfg(windows)]
+pub(crate) fn task_tokens(arguments: &str) -> Vec<String> {
+    let mut quoted = false;
+    arguments
+        .split(|c: char| {
+            if c == '"' {
+                quoted = !quoted;
+            }
+            !quoted && c.is_ascii_whitespace()
+        })
+        .filter(|a| !a.is_empty())
+        .take(1025)
+        .map(|a| unquote_argument(a).to_owned())
+        .collect()
+}
+
+#[cfg(windows)]
+fn temporary(path: &Path) -> bool {
+    let lower = path.as_os_str().to_ascii_lowercase();
+    let path = Path::new(&lower);
+    path.components().any(|part| {
+        part.as_os_str() == crate::masked!([46, 63, 55, 42])
+            || part.as_os_str() == "%temp%"
+            || part.as_os_str() == "%tmp%"
+    }) || ["TEMP", "TMP"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .any(|root| !root.is_empty() && path.starts_with(root.to_ascii_lowercase()))
+}
+
+#[cfg(windows)]
+pub(crate) fn suspicious_task(image: &Path, args: &[String]) -> bool {
+    temporary(image)
+        || args.iter().any(|a| temporary(Path::new(a)))
+        || !inspect(0, image, args).is_empty()
+}
+
+#[cfg(windows)]
+fn staging_image(image: &Path) -> bool {
+    temporary(image)
+        || ["PUBLIC", "APPDATA"]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .any(|root| {
+                image
+                    .parent()
+                    .is_some_and(|p| p.as_os_str().eq_ignore_ascii_case(&root))
+            })
+}
+
+#[cfg(windows)]
+fn missing_image(pid: u32, image: &Path, exists: std::io::Result<bool>) -> Option<Observation> {
+    matches!(exists, Ok(false)).then(|| Observation {
+        rule_id: "process.missing_image".into(),
+        location: format!("pid:{pid} ({})", image.display()),
+        explanation: "Backing file was absent at inspection. Check for removal after launch, updates or a process exit race".into(),
+    })
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn staged_invocations_and_missing_files_require_evidence() {
+    let image = Path::new(crate::masked!([
+        25, 96, 6, 14, 63, 55, 42, 6, 42, 45, 41, 50, 116, 63, 34, 63
+    ]));
+    assert!(staging_image(image));
+    assert!(missing_image(1, image, Ok(false)).is_some());
+    assert!(missing_image(1, image, Err(std::io::ErrorKind::PermissionDenied.into())).is_none());
+    let clean = Path::new(crate::masked!([42, 45, 41, 50, 116, 63, 34, 63]));
+    assert!(!suspicious_task(clean, &task_tokens("-File sample.ps1")));
+    assert!(suspicious_task(
+        clean,
+        &task_tokens(crate::masked!([
+            119, 63, 52, 57, 53, 62, 63, 62, 57, 53, 55, 55, 59, 52, 62, 122, 62, 47, 55, 55, 35
+        ]))
+    ));
+    assert!(suspicious_task(
+        clean,
+        &task_tokens(crate::masked!([
+            119, 28, 51, 54, 63, 122, 120, 127, 14, 31, 23, 10, 127, 6, 41, 59, 55, 42, 54, 63,
+            122, 41, 57, 40, 51, 42, 46, 116, 42, 41, 107, 120
+        ]))
+    ));
+}
+
 pub(crate) fn audit_system(audit: &mut Audit) {
     *audit = inventory(&|| false).1;
 }
@@ -424,6 +509,13 @@ pub(crate) fn inventory(cancelled: &impl Fn() -> bool) -> (Vec<std::path::PathBu
             };
             let command = process.cmd();
             images.push(image.to_path_buf());
+            if matches!(image.components().next(),Some(std::path::Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
+                && image.is_absolute()
+            {
+                audit
+                    .observations
+                    .extend(missing_image(pid.as_u32(), image, image.try_exists()));
+            }
             if command.is_empty() || command.len() > 1024 {
                 audit.commands_unavailable += 1;
                 continue;
@@ -436,9 +528,16 @@ pub(crate) fn inventory(cancelled: &impl Fn() -> bool) -> (Vec<std::path::PathBu
                 audit.commands_unavailable += 1;
                 continue;
             }
-            audit
-                .observations
-                .extend(inspect(pid.as_u32(), image, &args));
+            let findings = inspect(pid.as_u32(), image, &args);
+            if !findings.is_empty() && staging_image(image) {
+                audit.observations.push(Observation {
+                    rule_id: "process.staged_interpreter".into(),
+                    location: findings[0].location.clone(),
+                    explanation: "Suspicious interpreter invocation from a user staging location"
+                        .into(),
+                });
+            }
+            audit.observations.extend(findings);
         }
         if audit.commands_unavailable > 0 {
             audit.issues.push(format!(

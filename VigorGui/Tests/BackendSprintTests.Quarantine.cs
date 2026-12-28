@@ -84,23 +84,12 @@ public sealed partial class BackendSprintTests
         Assert.NotEqual(0, unconfirmed.Code);
         Assert.Equal("", unconfirmed.Output);
         Assert.False(Directory.Exists(Path.GetDirectoryName(directory)));
-        var attributes = File.GetAttributes(source);
-        try
-        {
-            File.SetAttributes(source, attributes | FileAttributes.ReadOnly);
-            var readOnly = await Run(engine, fixture.Path, [.. args, "--confirm"]);
-            Assert.NotEqual(0, readOnly.Code);
-            Assert.Equal("", readOnly.Output);
-            Assert.Equal(original, File.ReadAllBytes(source));
-            Assert.True(File.GetAttributes(source).HasFlag(FileAttributes.ReadOnly));
-            Assert.False(Directory.Exists(Path.GetDirectoryName(directory)));
-        }
-        finally { File.SetAttributes(source, attributes); }
         using (var held = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             var locked = await Run(engine, fixture.Path, [.. args, "--confirm"]);
             Assert.NotEqual(0, locked.Code);
             Assert.Equal("", locked.Output);
+            Assert.Contains("[quarantine_source_locked]", locked.Error);
             Assert.False(Directory.Exists(Path.GetDirectoryName(directory)));
         }
         Assert.Equal(original, File.ReadAllBytes(source));
@@ -116,6 +105,8 @@ public sealed partial class BackendSprintTests
         Assert.Empty(Directory.GetFiles(directory));
 
         File.WriteAllBytes(source, original);
+        var attributes = File.GetAttributes(source) | FileAttributes.ReadOnly;
+        File.SetAttributes(source, attributes);
         // Analysis can succeed while another reader denies source deletion.
         // Roll back the verified container and allow retry after that reader exits.
         using (var held = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -123,6 +114,7 @@ public sealed partial class BackendSprintTests
             var removalDenied = await Run(engine, fixture.Path, [.. args, "--confirm"]);
             Assert.NotEqual(0, removalDenied.Code);
             Assert.Equal("", removalDenied.Output);
+            Assert.Equal(attributes, File.GetAttributes(source));
             Assert.Equal(original, File.ReadAllBytes(source));
             Assert.Empty(Directory.GetFiles(directory));
         }

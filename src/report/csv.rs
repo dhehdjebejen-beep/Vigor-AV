@@ -137,6 +137,26 @@ fn write_csv_into(report: &ScanReport, out: &mut impl Write, threats_only: bool)
             issue_row(out, issue)?;
         }
     }
+    // Audit observations have no file score or verdict. Keep them separate
+    // from the threat-only view and use the same escaping as file evidence.
+    if !threats_only && let Some(audit) = &report.live_process_audit {
+        for item in &audit.observations {
+            row(
+                out,
+                "audit",
+                [&item.location, "review", "", "", "", ""],
+                ["", &item.rule_id, "", "", "", "", &item.explanation],
+            )?;
+        }
+        for issue in &audit.issues {
+            row(
+                out,
+                "audit_issue",
+                ["", "error", "", "", "", ""],
+                ["", "", "", "", "", "", issue],
+            )?;
+        }
+    }
     for issue in super::export_issues(report, threats_only) {
         issue_row(out, issue)?;
     }

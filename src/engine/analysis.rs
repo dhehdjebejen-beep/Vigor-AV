@@ -707,6 +707,10 @@ fn from_pdf(analysis: PdfAnalysis) -> ContentAnalysis {
         ("format".into(), "PDF".into()),
         ("pdf.objects".into(), analysis.objects.len().to_string()),
         (
+            "pdf.object_streams".into(),
+            analysis.object_streams.to_string(),
+        ),
+        (
             "pdf.xref_entries".into(),
             analysis.xref_entries.len().to_string(),
         ),

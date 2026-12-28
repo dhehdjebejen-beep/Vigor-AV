@@ -797,11 +797,7 @@ fn rulepack_refresh_applies_pdf_guards_idempotently_without_changing_neighboring
         "scripts/sync_rulepack.ps1",
         &fs::read(root.join("scripts/sync_rulepack.ps1")).unwrap(),
     );
-    dir.write(
-        "rules/studio/email_phishing.yar",
-        &fs::read(root.join("rules/studio/email_phishing.yar")).unwrap(),
-    );
-    let expected = fs::read_to_string(root.join("rules/studio/pdf_phishing.yar"))
+    let expected = fs::read_to_string(root.join("rules/local_phishing.yar"))
         .unwrap()
         .replace("\r\n", "\n");
     let mut legacy = expected.clone();
@@ -836,7 +832,7 @@ fn rulepack_refresh_applies_pdf_guards_idempotently_without_changing_neighboring
         legacy.replace_range(start..end, &rule);
     }
     assert_ne!(legacy, expected);
-    let pdf = dir.write("rules/studio/pdf_phishing.yar", legacy.as_bytes());
+    let pdf = dir.write("rules/local_phishing.yar", legacy.as_bytes());
     let mut encoded = None;
     for _ in 0..2 {
         let output = Command::new("powershell")

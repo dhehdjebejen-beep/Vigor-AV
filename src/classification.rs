@@ -49,7 +49,9 @@ impl ThreatFamily {
             "heuristic" => Some(Self::Heuristic),
             "trojan"
             | "stealer"
+            | "infostealers"
             | "rat"
+            | "rats_c2"
             | "credentials"
             | "credential_access"
             | "injection_techniques" => Some(Self::Trojan),

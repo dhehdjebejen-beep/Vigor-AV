@@ -4,6 +4,17 @@
 
 This document details every analysis layer inside **Vigor Scanner** (`src/` in pure Rust with `#![forbid(unsafe_code)]`, plus `VigorGui/` in `.NET 8 WPF`).
 
+**Build 134 · Windows x64 · 1,243 built-in rules** · [0 open P1 and 0 open P2 findings](../VIGOR_BUG_REPORT.md)
+
+[Audited parser dependencies](LIBRARY_SECURITY_AUDIT.md) — HTML `html5gum 0.9.2`, XML `quick-xml 0.43.0`, DEFLATE `miniz_oxide 0.9.1`, OLE2 `cfb 0.17.0`.
+
+### Quick Triage and evidence limits
+
+Run `vigor_scanner.exe scan . --profile quick --system-triage --threads 1 --json -` for live Windows collection. The CLI requires a path. With `--system-triage`, the collector selects process images, startup entries and scheduled task targets. It reads up to 2,048 task entries and 32 execution actions per XML file. The collector also flags debugger overrides and process exit monitors. Persistence and policy observations do not raise the target file’s score.
+
+- HTML smuggling requires related decoding and file construction within one script. OLE2 inspection reads MSI table names and shares 4 MiB of VBA output across projects. PDF object streams allow four filter stages, 8 MiB per stream and 16 MiB total. See [validation notes](WAVE3.md).
+- Desktop `AuthenticodeVerifier` checks embedded and catalog signatures against cached Windows trust. It reports signer and policy separately from file findings. Revocation is unchecked.
+
 ---
 
 ## 1. End-to-End Analysis Pipeline & Scan Profiles
@@ -13,7 +24,7 @@ flowchart LR
     subgraph Profiles["Scan Profiles (--profile)"]
         Q["Quick Triage<br/>Running process images · Startup/Run · Temp/Downloads"]
         S["Smart Scan<br/>Fast pre-filter · Curated YARA · feeds.vdb · Heuristics"]
-        D["Deep Forensics<br/>All 681 YARA · Full Parsers · x86/x64 CFG Disasm · Archives"]
+        D["Deep Forensics<br/>All 1,243 YARA · Full Parsers · x86/x64 CFG Disasm · Archives"]
     end
 
     Profiles --> Walk["Bounded Directory Walker<br/>(src/engine/walker.rs, queue.rs)"]
@@ -22,8 +33,8 @@ flowchart LR
     Hash --> DB["feeds.vdb Lookup<br/>(src/db/feeds.rs)"]
     Win --> Parse["59-File Format Parser Suite<br/>(src/parsers/)"]
     Parse --> Dis["x86/x64 Static Disassembler<br/>(src/disasm/)"]
-    Win --> Yara["Pure-Rust YARA Engine<br/>(src/rules/ · 681 rules)"]
-    DB & Parse & Dis & Yara --> Score["Multi-Signal Zero-FP Scorer<br/>(src/heuristics/scorer.rs)"]
+    Win --> Yara["Pure-Rust YARA Engine<br/>(src/rules/ · 1,243 rules)"]
+    DB & Parse & Dis & Yara --> Score["Multi-Signal Scorer<br/>(src/heuristics/scorer.rs)"]
     Score --> Out["JSON / HTML / CSV / WPF UI"]
 ```
 
@@ -59,32 +70,37 @@ Every scanned file passes through pure-Rust hashers without shelling out to exte
 
 ---
 
-## 4. Built-In YARA Engine & 681 Curated Rules (`src/rules/` + `rules/`)
+## 4. Built-In YARA Engine & 1,243 Curated Rules (`src/rules/` + `rules/`)
 
 Vigor implements a **pure-Rust YARA rule parser and multi-pattern matcher** (`src/rules/mod.rs`, `src/rules/external.rs`) supporting text strings, hex byte patterns with wildcards/jumps, regex/modifiers, metadata tags, and boolean conditions.
 
-To prevent host antivirus products from false-positiving on raw signature strings on disk, the built-in rulepack is stored XOR-masked in `rules/builtin.pack.xor` (`0.42 MB`, verified by `builtin.pack.xor.manifest`) and decoded only in memory at runtime.
+The engine decodes `rules/builtin.pack.xor` in memory. Run `vigor_scanner.exe rules-check` without a path to check the built-in total. The release manifest covers the pack and its SHA-256 sidecar.
 
 | Rule Pack (`rules/`) | Rules | Detection Focus |
 |---|---:|---|
 | `core.yar` | 107 | Core malware families, generic droppers, suspicious PE/script patterns |
-| `studio/persistence.yar` | 92 | Run/RunOnce, Scheduled Tasks, WMI subscriptions, Services, COM hijacking |
-| `studio/evasion_antidebug.yar` | 82 | Anti-VM, anti-sandbox, IsDebuggerPresent/NtQueryInformationProcess, AMSI/ETW bypass |
-| `studio/lolbins.yar` | 73 | Living-off-the-Land binaries (`certutil`, `mshta`, `rundll32`, `bitsadmin`, `regsvr32`) |
+| `studio/android_dex.yar` | 18 | Android DEX bytecode |
+| `studio/cloud_container_abuse.yar` | 111 | Cloud and container misuse |
 | `studio/credential_access.yar` | 35 | LSASS dumping, browser credential/cookie stealers, DPAPI/keychain harvesting |
-| `studio/pdf_exploits.yar` | 30 | Malicious PDF JS, Launch/OpenAction, JBIG2/stream exploit primitives |
-| `studio/pdf_phishing.yar` | 30 | Credential-harvesting lures, homograph/IP/shortener URI redirections |
-| `studio/email_phishing.yar` | 30 | `.eml` header spoofing, HTML smuggling, malicious attachments |
-| `studio/java_malicious.yar` | 30 | `Runtime.exec`, `ProcessBuilder`, `ObjectInputStream` deserialization, JNDI/LDAP/RMI |
-| `studio/office_macros.yar` | 30 | VBA auto-exec macros, DDE/formula execution, external template injection |
+| `studio/email_phishing.yar` | 18 | `.eml` header spoofing, HTML smuggling, malicious attachments |
+| `studio/evasion_antidebug.yar` | 82 | Anti-VM, anti-sandbox, IsDebuggerPresent/NtQueryInformationProcess, AMSI/ETW bypass |
+| `studio/infostealers.yar` | 129 | Information theft |
 | `studio/injection_techniques.yar` | 22 | Process hollowing, APC injection, `WriteProcessMemory` / `CreateRemoteThread` chains |
+| `studio/java_malicious.yar` | 129 | `Runtime.exec`, `ProcessBuilder`, `ObjectInputStream` deserialization, JNDI/LDAP/RMI |
+| `studio/lolbins.yar` | 73 | Living-off-the-Land binaries (`certutil`, `mshta`, `rundll32`, `bitsadmin`, `regsvr32`) |
+| `studio/office_macros.yar` | 18 | VBA auto-exec macros, DDE/formula execution, external template injection |
 | `studio/packers.yar` | 22 | UPX, VMProtect, Themida, custom crypters & high-entropy stubs |
+| `studio/pdf_exploits.yar` | 18 | Malicious PDF JS, Launch/OpenAction, JBIG2/stream exploit primitives |
+| `studio/pdf_phishing.yar` | 129 | Credential-harvesting lures, homograph/IP/shortener URI redirections |
+| `studio/persistence.yar` | 92 | Run/RunOnce, Scheduled Tasks, WMI subscriptions, Services, COM hijacking |
 | `studio/powershell_obfuscation.yar` | 22 | Base64 `-enc`, IEX chains, backtick/concatenation obfuscation, download cradles |
 | `studio/ransomware_indicators.yar` | 22 | Shadow-copy deletion (`vssadmin`/`wbadmin`), mass-encryption API patterns, ransom notes |
+| `studio/rats_c2.yar` | 18 | Remote access and command channels |
 | `studio/script_droppers.yar` | 22 | VBS/JS/HTA/BAT staged downloaders and WScript/Shell execution |
+| `studio/shellcode_x64.yar` | 129 | x64 shellcode patterns |
 | `studio/webshells.yar` | 22 | PHP/ASP/JSP/ASPX command execution webshells |
-| `studio/mobile_shellcode_stealers_rat.yar` | 10 | Android DEX abuse, x64 shellcode markers, RAT/C2 beacons |
-| **Total Built-In Rules** | **681** | **Plus optional user `--rules` / `--external-rules` `.yar` packs** |
+| `local_phishing.yar` | 5 | Local phishing indicators |
+| **Total Built-In Rules** | **1,243** | **Plus optional user `--rules` / `--external-rules` `.yar` packs** |
 
 ---
 
@@ -110,7 +126,7 @@ Decodes executable `.text` and anomalous sections without external disassembler 
 
 ---
 
-## 7. Multi-Signal Zero-FP Heuristics & Scoring (`src/heuristics/` — 22 modules)
+## 7. Multi-Signal Heuristics & Scoring (`src/heuristics/` — 22 modules)
 
 Vigor avoids naive single-indicator false positives (such as flagging legitimate signed developer tools merely because they import `VirtualAlloc` or `WriteProcessMemory`):
 - **Filename & Unicode Spoofing (`filename.rs`):** Detects double extensions (`notice.pdf.exe`) and Right-to-Left Override (`U+202E`) masquerading.

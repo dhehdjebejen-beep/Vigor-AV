@@ -86,8 +86,8 @@ public static class ReportExporter
         text.Write("</section>");
         if (report.LiveProcessAudit is { } audit)
         {
-            text.Write($"<section class=\"process-audit\"><h2>{(ru ? "Проверка запущенных процессов" : "Running process audit")}</h2><p>{E(LiveProcessText.Summary(audit, language))}</p>");
-            foreach (var observation in audit.Observations) text.Write($"<pre>{E(observation.Location)} · {E(observation.RuleId)}: {E(observation.Explanation)}</pre>");
+            text.Write($"<section class=\"process-audit\"><h2>{(ru ? "Проверка процессов, автозапуска и защиты" : "Running process audit, startup and protection settings")}</h2><p>{E(LiveProcessText.Summary(audit, language))}</p>");
+            foreach (var observation in audit.Observations) text.Write($"<pre>{E(LiveProcessText.Observation(observation, language, includeOriginal: true))}</pre>");
             foreach (var issue in audit.Issues) text.Write($"<pre class=\"warning\">{E(issue)}</pre>");
             text.Write("</section>");
         }

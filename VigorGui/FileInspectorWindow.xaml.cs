@@ -111,6 +111,7 @@ public partial class FileInspectorWindow : UserControl, IDisposable
         DigitalSignatureValue.Text = StructuralIndicatorsValue.Text = YaraIocMatchesValue.Text = ui["FileEvidenceLoading"];
         PublisherValue.Text = ui["PublisherUnavailable"];
         StartupValue.Text = ui["FileEvidenceLoading"];
+        StartupValue.ToolTip = null;
         StartupProgress.Value = 0;
         FileEvidenceState.Text = ui["FileEvidenceLoading"];
         FilePreviewText.Text = ui["PreviewSnapshotOnly"];
@@ -133,6 +134,7 @@ public partial class FileInspectorWindow : UserControl, IDisposable
             PublisherValue.Text = facts.Publisher.Length > 0 ? facts.Publisher : ui["PublisherUnavailable"];
             DigitalSignatureProgress.Value = facts.SignatureKey == "SignatureValid" ? 1 : 0;
             StartupValue.Text = facts.Startup(ui);
+            StartupValue.ToolTip = facts.Startup(ui, details: true);
             StartupProgress.Value = facts.Autoruns.Length > 0 ? 1 : 0;
             var observations = FileInspectorEvidence.Summary(snapshot, ui);
             SummaryObservations.ItemsSource = observations;

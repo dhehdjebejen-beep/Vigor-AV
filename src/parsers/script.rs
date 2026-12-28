@@ -77,7 +77,7 @@ impl ScriptLanguage {
             "js" | "jse" | "mjs" => Self::JavaScript,
             "py" | "pyw" => Self::Python,
             "hta" => Self::Hta,
-            "html" | "htm" => Self::Html,
+            "html" | "htm" | "svg" | "wsf" | "wsh" | "wsc" => Self::Html,
             _ => Self::Unknown,
         }
     }
@@ -237,8 +237,64 @@ pub(crate) fn decode_text(bytes: &[u8]) -> String {
 }
 
 fn analyze_layer(result: &mut ScriptAnalysis, text: &str, depth: usize, state: &mut DecodeState) {
+    if matches!(result.language, ScriptLanguage::Html | ScriptLanguage::Hta) {
+        let status = super::markup::html(text, |target, _| {
+            if let Some(url) = target.filter(|url| super::network::is_web_destination(url)) {
+                let before = result.iocs.len();
+                extract_iocs(result, url, 0);
+                for ioc in &mut result.iocs[before..] {
+                    ioc.offset = None;
+                }
+            }
+        });
+        let Ok(evidence) = status else {
+            mark_limit(result, "HTML input, event, attribute or nesting budget");
+            return;
+        };
+        for (id, score, reason) in evidence.signals() {
+            push_finding(result, id, score, None, reason.into());
+        }
+    }
     let source = mask_comments(text, result.language);
     let text = source.as_str();
+    if matches!(
+        result.language,
+        ScriptLanguage::Html
+            | ScriptLanguage::Hta
+            | ScriptLanguage::VbScript
+            | ScriptLanguage::JavaScript
+    ) {
+        let lower = text.to_ascii_lowercase();
+        let shell = lower.contains(crate::masked!([
+            45, 41, 57, 40, 51, 42, 46, 116, 41, 50, 63, 54, 54
+        ])) || lower.contains(crate::masked!([
+            41, 50, 63, 54, 54, 116, 59, 42, 42, 54, 51, 57, 59, 46, 51, 53, 52
+        ]));
+        let launch = [
+            crate::masked!([116, 40, 47, 52, 114]),
+            crate::masked!([116, 63, 34, 63, 57, 114]),
+            crate::masked!([116, 41, 50, 63, 54, 54, 63, 34, 63, 57, 47, 46, 63, 114]),
+            crate::masked!([
+                45, 51, 52, 62, 53, 45, 116, 63, 34, 63, 57, 41, 57, 40, 51, 42, 46, 114
+            ]),
+        ]
+        .iter()
+        .any(|s| lower.contains(s));
+        if shell
+            && launch
+            && (depth > 0
+                || lower.contains(crate::masked!([59, 46, 53, 56, 114]))
+                || lower.contains("base64"))
+        {
+            push_finding(
+                result,
+                "script.staged_shell",
+                35,
+                None,
+                "Encoded script layer contains shell automation and a launch method".into(),
+            );
+        }
+    }
     analyze_commands(result, text, 0);
     analyze_unicode_control_flow(result, text);
     analyze_string_entropy(result, text, 0);
@@ -429,7 +485,7 @@ fn inspect_bytes(
 }
 
 /// Remove comments without changing byte positions or quoted payload text.
-fn mask_comments(text: &str, language: ScriptLanguage) -> String {
+pub(super) fn mask_comments(text: &str, language: ScriptLanguage) -> String {
     let bytes = text.as_bytes();
     let mut masked = bytes.to_vec();
     let mut quote = None;

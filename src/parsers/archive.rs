@@ -42,7 +42,8 @@ pub struct ArchiveLimits {
     /// Compressed work shares this ceiling plus 64 KiB of container overhead,
     /// including failed decodes and nested members with zero expanded output.
     pub max_total_size: u64,
-    /// Inclusive per-member expansion ratio; 1..=10,000. Empty input cannot expand.
+    /// Inclusive metadata ratio, 1..=10,000. Empty input cannot expand.
+    /// DEFLATE also enforces an independent 256:1 runtime ceiling.
     pub max_compression_ratio: u32,
 }
 impl Default for ArchiveLimits {

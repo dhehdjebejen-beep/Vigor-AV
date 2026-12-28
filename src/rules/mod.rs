@@ -164,6 +164,10 @@ pub enum Condition {
         pattern: String,
         offset: usize,
     },
+    PatternAtUint32 {
+        pattern: String,
+        address: usize,
+    },
     FileSize {
         operator: SizeOperator,
         value: u64,
@@ -200,7 +204,7 @@ impl Rule {
     }
 
     fn scan_selected(&self, data: &[u8], summary: bool) -> Option<RuleMatch> {
-        let anchors = summary.then(|| condition_anchors(&self.condition));
+        let anchors = summary.then(|| condition_anchors(&self.condition, data));
         let mut offsets = BTreeMap::new();
         for pattern in &self.strings {
             let hits = pattern.offsets_selected(data, anchors.as_ref());
@@ -208,11 +212,15 @@ impl Rule {
                 offsets.insert(pattern.identifier.clone(), hits);
             }
         }
-        self.scan_offsets(data.len() as u64, offsets)
+        self.scan_offsets(data, offsets)
     }
 
-    fn scan_offsets(&self, size: u64, offsets: BTreeMap<String, Vec<usize>>) -> Option<RuleMatch> {
-        if evaluate(&self.condition, size, &offsets, &self.strings) {
+    fn scan_offsets(
+        &self,
+        data: &[u8],
+        offsets: BTreeMap<String, Vec<usize>>,
+    ) -> Option<RuleMatch> {
+        if evaluate(&self.condition, data, &offsets, &self.strings) {
             Some(RuleMatch {
                 rule: self.name.clone(),
                 meta: self.meta.clone(),
@@ -450,7 +458,7 @@ impl RuleSet {
         let anchors: Vec<_> = self
             .rules
             .iter()
-            .map(|r| summary.then(|| condition_anchors(&r.condition)))
+            .map(|r| summary.then(|| condition_anchors(&r.condition, data)))
             .collect();
         // Address hot-path hits by compiled indices. Identifiers are allocated
         // only once when producing evidence, even for millions of occurrences.
@@ -517,7 +525,7 @@ impl RuleSet {
                         rule_offsets.insert(pattern.identifier.clone(), std::mem::take(hits));
                     }
                 }
-                rule.scan_offsets(data.len() as u64, rule_offsets)
+                rule.scan_offsets(data, rule_offsets)
             })
             .collect()
     }
@@ -805,12 +813,19 @@ impl AhoCorasickMatcher {
 
 pub type MultiPatternMatcher = AhoCorasickMatcher;
 
+// YARA uint32 reads an unsigned little-endian offset from the scanned bytes.
+fn read_uint32_offset(data: &[u8], address: usize) -> Option<usize> {
+    let bytes = data.get(address..)?.first_chunk::<4>()?;
+    usize::try_from(u32::from_le_bytes(*bytes)).ok()
+}
+
 fn evaluate(
     condition: &Condition,
-    size: u64,
+    data: &[u8],
     offsets: &BTreeMap<String, Vec<usize>>,
     patterns: &[StringPattern],
 ) -> bool {
+    let size = data.len() as u64;
     match condition {
         Condition::True => true,
         Condition::False => false,
@@ -818,6 +833,8 @@ fn evaluate(
         Condition::PatternAt { pattern, offset } => offsets
             .get(pattern)
             .is_some_and(|hits| hits.contains(offset)),
+        Condition::PatternAtUint32 { pattern, address } => read_uint32_offset(data, *address)
+            .is_some_and(|at| offsets.get(pattern).is_some_and(|hits| hits.contains(&at))),
         Condition::FileSize { operator, value } => match operator {
             SizeOperator::Lt => size < *value,
             SizeOperator::Le => size <= *value,
@@ -856,32 +873,37 @@ fn evaluate(
                 matched >= *minimum
             }
         }
-        Condition::Not(inner) => !evaluate(inner, size, offsets, patterns),
+        Condition::Not(inner) => !evaluate(inner, data, offsets, patterns),
         Condition::And(left, right) => {
-            evaluate(left, size, offsets, patterns) && evaluate(right, size, offsets, patterns)
+            evaluate(left, data, offsets, patterns) && evaluate(right, data, offsets, patterns)
         }
         Condition::Or(left, right) => {
-            evaluate(left, size, offsets, patterns) || evaluate(right, size, offsets, patterns)
+            evaluate(left, data, offsets, patterns) || evaluate(right, data, offsets, patterns)
         }
     }
 }
 
-fn condition_anchors(condition: &Condition) -> BTreeSet<usize> {
-    fn collect(condition: &Condition, out: &mut BTreeSet<usize>) {
+fn condition_anchors(condition: &Condition, data: &[u8]) -> BTreeSet<usize> {
+    fn collect(condition: &Condition, data: &[u8], out: &mut BTreeSet<usize>) {
         match condition {
             Condition::PatternAt { offset, .. } => {
                 out.insert(*offset);
             }
-            Condition::Not(inner) => collect(inner, out),
+            Condition::PatternAtUint32 { address, .. } => {
+                if let Some(offset) = read_uint32_offset(data, *address) {
+                    out.insert(offset);
+                }
+            }
+            Condition::Not(inner) => collect(inner, data, out),
             Condition::And(a, b) | Condition::Or(a, b) => {
-                collect(a, out);
-                collect(b, out);
+                collect(a, data, out);
+                collect(b, data, out);
             }
             _ => {}
         }
     }
     let mut anchors = BTreeSet::new();
-    collect(condition, &mut anchors);
+    collect(condition, data, &mut anchors);
     anchors
 }
 
@@ -1495,12 +1517,21 @@ fn lex_condition(text: &str, offset: usize) -> Result<Vec<CondToken>, RuleError>
                 result.push(CondToken::Op(text[start..i].to_owned()));
             }
             byte if byte.is_ascii_digit() => {
+                let hex = text[i..].starts_with("0x") || text[i..].starts_with("0X");
+                if hex {
+                    i += 2;
+                }
                 let start = i;
-                while text.as_bytes().get(i).is_some_and(u8::is_ascii_digit) {
+                while text.as_bytes().get(i).is_some_and(|byte| {
+                    if hex {
+                        byte.is_ascii_hexdigit()
+                    } else {
+                        byte.is_ascii_digit()
+                    }
+                }) {
                     i += 1;
                 }
-                let number = text[start..i]
-                    .parse()
+                let number = u64::from_str_radix(&text[start..i], if hex { 16 } else { 10 })
                     .map_err(|_| RuleError::new(offset + start, "invalid number"))?;
                 result.push(CondToken::Number(number));
             }
@@ -1598,6 +1629,22 @@ impl ConditionParser {
             && let Some(CondToken::Pattern(name)) = self.take()
         {
             if self.word("at") {
+                if self.word("uint32") {
+                    let (
+                        Some(CondToken::LParen),
+                        Some(CondToken::Number(address)),
+                        Some(CondToken::RParen),
+                    ) = (self.take(), self.take(), self.take())
+                    else {
+                        return Err(RuleError::new(self.offset, "expected uint32(address)"));
+                    };
+                    return Ok(Condition::PatternAtUint32 {
+                        pattern: name,
+                        address: usize::try_from(address).map_err(|_| {
+                            RuleError::new(self.offset, "uint32 address is too large")
+                        })?,
+                    });
+                }
                 let offset = match self.take() {
                     Some(CondToken::Number(number)) => usize::try_from(number)
                         .map_err(|_| RuleError::new(self.offset, "string offset is too large"))?,
@@ -2205,7 +2252,7 @@ mod tests {
     fn builtins_compile_and_detect_categories() {
         let rules = builtin_rules();
         assert!(
-            rules.rules.len() >= 680,
+            rules.rules.len() >= 1_243,
             "expected the full modular rule pack"
         );
         let categories: std::collections::BTreeSet<_> = rules
@@ -2227,9 +2274,10 @@ mod tests {
             "java_malicious",
             "office_macros",
             "android_dex",
-            "x64_shellcode",
-            "stealer",
-            "rat",
+            "cloud_container_abuse",
+            "shellcode_x64",
+            "infostealers",
+            "rats_c2",
         ] {
             assert!(categories.contains(category), "missing category {category}");
         }

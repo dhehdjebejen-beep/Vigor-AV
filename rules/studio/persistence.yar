@@ -129,17 +129,17 @@ rule vigor_ifeo_debugger_configuration : persistence cross_platform attack_t1546
 rule vigor_appinit_dll_configuration : persistence cross_platform attack_t1546_010 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Detects AppInit DLL configuration paired with a library path."
+        description = "Pairs the AppInit DLL value name with its Windows registry key context."
         date = "2026-12-02"
         version = "2.0"
         severity = "high"
         severity_weight = 75
         category = "persistence"
         mitre_attack = "T1546.010"
-        false_positive_guardrail = "Legacy security and accessibility software may use AppInit; verify signing and system policy."
+        false_positive_guardrail = "Legacy security and accessibility software may use AppInit; verify the complete key path, library signer, and system policy."
     strings:
         $signal_a = "AppInit_DLLs" ascii nocase
-        $signal_b = "LoadAppInit_DLLs" ascii nocase
+        $signal_b = "CurrentVersion\\Windows" ascii nocase
     condition:
         $signal_a and $signal_b
 }
@@ -648,20 +648,20 @@ rule vigor_container_cgroup_release_agent : persistence linux attack_t1611 {
         $signal_a and $signal_b
 }
 
-rule vigor_kubernetes_cluster_admin_binding : persistence cross_platform attack_t1610 {
+rule vigor_kubernetes_cluster_admin_binding : persistence cross_platform attack_t1098_006 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Pairs a ClusterRoleBinding manifest with cluster-admin privileges."
+        description = "Pairs a compact cluster-admin role reference with an unauthenticated Kubernetes group subject."
         date = "2026-12-02"
         version = "2.0"
         severity = "high"
         severity_weight = 75
         category = "persistence"
-        mitre_attack = "T1610"
-        false_positive_guardrail = "Cluster provisioning may grant administrator roles; verify subject, namespace, and approval."
+        mitre_attack = "T1098.006"
+        false_positive_guardrail = "Verify the unauthenticated subject, role reference, object boundaries, and approval; security tests may quote this combination. Ordinary named administrator bindings do not meet both observations, and raw text does not establish an applied binding or effective privilege."
     strings:
-        $signal_a = "kind: ClusterRoleBinding" ascii nocase
-        $signal_b = "cluster-admin" ascii nocase
+        $signal_a = "roleRef: {kind: ClusterRole, name: cluster-admin}" ascii nocase
+        $signal_b = "name: system:unauthenticated" ascii nocase
     condition:
         $signal_a and $signal_b
 }

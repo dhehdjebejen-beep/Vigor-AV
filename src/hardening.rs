@@ -640,6 +640,7 @@ fn validate_quarantine_source(metadata: &Metadata) -> io::Result<()> {
             "quarantine requires a regular, non-link file",
         ));
     }
+    #[cfg(not(windows))]
     if metadata.permissions().readonly() {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
@@ -653,6 +654,18 @@ fn validate_quarantine_source(metadata: &Metadata) -> io::Result<()> {
         ));
     }
     Ok(())
+}
+
+// Tag only source errors. A busy key or vault requires different advice.
+fn quarantine_source_error(error: io::Error) -> io::Error {
+    #[cfg(windows)]
+    if matches!(error.raw_os_error(), Some(32 | 33)) {
+        return io::Error::new(
+            io::ErrorKind::ResourceBusy,
+            format!("[quarantine_source_locked] source file is in use ({error})"),
+        );
+    }
+    error
 }
 
 fn quarantine_file_inner(
@@ -676,7 +689,7 @@ fn quarantine_file_inner(
     {
         return Err(protected_path_error());
     }
-    let source_metadata = fs::symlink_metadata(source_path)?;
+    let source_metadata = fs::symlink_metadata(source_path).map_err(quarantine_source_error)?;
     validate_quarantine_source(&source_metadata)?;
     let source_absolute = absolute_or_canonical(source_path)?;
     validate_vault_original_path(&source_absolute)?;
@@ -694,7 +707,8 @@ fn quarantine_file_inner(
             "a vault file cannot be quarantined into the same vault",
         ));
     }
-    let (mut input, opened) = open_read_only_regular_with_metadata(source_path)?;
+    let (mut input, opened) =
+        open_read_only_regular_with_metadata(source_path).map_err(quarantine_source_error)?;
     validate_quarantine_source(&opened)?;
     if changed(&source_metadata, &opened) {
         return Err(invalid_vault("source changed before quarantine"));
@@ -808,7 +822,7 @@ fn quarantine_file_inner(
         let _ = fs::remove_file(&destination);
         return Err(error);
     }
-    match sha256_file(source_path) {
+    match sha256_file(source_path).map_err(quarantine_source_error) {
         Ok(current_hash) if current_hash == expected_hash => {}
         Ok(_) => {
             drop(output);
@@ -827,7 +841,10 @@ fn quarantine_file_inner(
     // Windows denies deletion while the immutable source handle is alive.
     // Keep all ancestor handles pinned until path-based removal finishes.
     drop(input);
-    if let Err(error) = fs::remove_file(source_path) {
+    // Windows std uses delete disposition with IGNORE_READONLY_ATTRIBUTE.
+    // Hidden/system bits do not prevent removal. Never clear attributes by
+    // path (including on hard links), even if the filesystem refuses deletion.
+    if let Err(error) = fs::remove_file(source_path).map_err(quarantine_source_error) {
         drop(output);
         let cleanup = fs::remove_file(&destination);
         return match cleanup {
@@ -2297,7 +2314,9 @@ mod tests {
             .open(&source)
             .unwrap();
         assert!(open_read_only_regular(&source).is_err());
-        assert!(quarantine_file(&source, directory.0.join("vault")).is_err());
+        let error = quarantine_file(&source, directory.0.join("vault")).unwrap_err();
+        assert!(error.to_string().contains("[quarantine_source_locked]"));
+        assert!(!directory.0.join("vault").exists());
         drop(lock);
         assert_eq!(fs::read(source).unwrap(), b"ordinary locked fixture");
     }

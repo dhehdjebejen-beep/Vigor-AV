@@ -74,73 +74,26 @@ fn decoder_profile_reports_stored_fixed_and_dynamic_throughput() {
 }
 
 #[test]
-fn bit_reads_match_a_bitwise_oracle_at_every_alignment_and_tail() {
-    let input = [0x96, 0xab, 0xf0, 0x31, 0x08];
-    for length in 0..=input.len() {
-        for start in 0..=length * 8 {
-            for width in 0..=16 {
-                let mut bits = Bits {
-                    bytes: &input[..length],
-                    bit: start,
-                };
-                let actual = bits.take(width);
-                if width > length * 8 - start {
-                    assert!(actual.is_err());
-                    assert_eq!(bits.bit, start);
-                } else {
-                    let expected = (0..width).fold(0, |value, index| {
-                        value
-                            | (u32::from((input[(start + index) / 8] >> ((start + index) % 8)) & 1)
-                                << index)
-                    });
-                    assert_eq!(actual.unwrap(), expected);
-                    assert_eq!(bits.bit, start + width);
-                }
-            }
-        }
+fn reserved_and_truncated_streams_fail_even_with_unbounded_caller_size() {
+    for input in [&[7][..], &[1, 1, 0, 0, 0], &[3], &[]] {
+        assert_eq!(
+            inflate_prefix(input, usize::MAX, &|| false)
+                .unwrap_err()
+                .kind,
+            AnalysisErrorKind::Malformed
+        );
     }
 }
 
 #[test]
-fn prefix_lookup_matches_canonical_decoding_for_long_codes_and_short_tails() {
-    fn canonical(tree: &Huffman, bits: &mut Bits<'_>) -> Result<usize, AnalysisError> {
-        let (mut code, mut first, mut index) = (0usize, 0usize, 0usize);
-        for length in 1..=15 {
-            code |= bits.take(1)? as usize;
-            let count = tree.counts[length];
-            if code >= first && code - first < count {
-                return Ok(tree.symbols[index + code - first]);
-            }
-            index += count;
-            first = (first + count) << 1;
-            code <<= 1;
-        }
-        Err(bad("invalid Huffman symbol"))
-    }
-    let long: Vec<_> = (1..=15).chain([15]).collect();
-    let trees = [
-        &fixed_trees().0,
-        &Huffman::new(&long, false).unwrap(),
-        &Huffman::new(&[1, 2, 2], false).unwrap(),
-        &Huffman::new(&[1], false).unwrap(),
-        &Huffman::new(&[0; 32], true).unwrap(),
-    ];
-    for tree in trees {
-        for value in 0..=u16::MAX {
-            let bytes = value.to_le_bytes();
-            for start in [0, 3, 8, 12, 15, 16] {
-                let mut fast = Bits {
-                    bytes: &bytes,
-                    bit: start,
-                };
-                let mut slow = Bits {
-                    bytes: &bytes,
-                    bit: start,
-                };
-                assert_eq!(tree.decode(&mut fast), canonical(tree, &mut slow));
-                assert_eq!(fast.bit, slow.bit);
-            }
-        }
+fn fixed_and_dynamic_streams_preserve_exact_prefix_boundaries() {
+    for (data, size) in [(FIXED, 18), (DYNAMIC, dynamic_data().len())] {
+        let padded = [data, &[0; 256]].concat();
+        assert_eq!(
+            inflate_prefix(&padded, size, &|| false).unwrap().1,
+            data.len()
+        );
+        assert!(inflate(&padded, size, &|| false).is_err());
     }
 }
 
@@ -193,4 +146,47 @@ fn stored_blocks_preserve_bounds_trailers_and_mid_block_cancellation() {
     .unwrap_err();
     assert_eq!(err.kind, AnalysisErrorKind::Cancelled);
     assert_eq!(calls.get(), 5);
+}
+
+#[test]
+fn actual_consumption_bounds_bombs_even_with_padding_and_forged_sizes() {
+    use crate::parsers::{
+        archive::{ArchiveInspector, ArchiveLimits},
+        test_support::{ZipEntry, zip},
+    };
+    // Independent zlib level 9 encoding of 32 KiB of zeros.
+    let zlib: &[u8] = &[
+        120, 218, 237, 193, 1, 1, 0, 0, 0, 128, 144, 254, 175, 238, 8, 10, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24, 128, 0, 0, 1,
+    ];
+    let raw = &zlib[2..zlib.len() - 4];
+    for cap in [0, 1024, 32768, usize::MAX] {
+        assert_eq!(
+            inflate_prefix(raw, cap, &|| false).unwrap_err().kind,
+            AnalysisErrorKind::LimitExceeded
+        );
+        assert_eq!(
+            decode_zlib(zlib, cap, &|| false).unwrap_err().kind,
+            AnalysisErrorKind::LimitExceeded
+        );
+    }
+    let padded = [raw, &[0; 4096]].concat();
+    assert_eq!(
+        inflate_prefix(&padded, 32768, &|| false).unwrap_err().kind,
+        AnalysisErrorKind::LimitExceeded
+    );
+    let mut entry = ZipEntry::deflated("note", &[0; 32768]);
+    entry.compressed = raw.to_vec();
+    let limits = ArchiveLimits {
+        max_compression_ratio: 1000,
+        ..ArchiveLimits::default()
+    };
+    let analysis = ArchiveInspector::analyze_with_limits(&zip(&[entry]), &limits).unwrap();
+    assert!(!analysis.complete);
+    assert!(
+        analysis
+            .issues
+            .iter()
+            .any(|i| i.error.kind == AnalysisErrorKind::LimitExceeded)
+    );
 }

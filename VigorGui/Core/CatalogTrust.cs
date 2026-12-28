@@ -1,7 +1,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace VigorGui;
+namespace VigorGui.Core;
 
 /// <summary>Windows apps commonly carry catalog signatures rather than an
 /// embedded certificate. Hash and verify catalog membership on the same locked

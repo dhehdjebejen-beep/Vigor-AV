@@ -1014,6 +1014,24 @@ fn parse_apk(bytes: &[u8], cancelled: &dyn Fn() -> bool) -> Result<DexAnalysis, 
             .iter()
             .filter(|(name, _)| name.eq_ignore_ascii_case("androidmanifest.xml"))
         {
+            if manifest.len() > 2 * 1024 * 1024
+                || std::str::from_utf8(manifest).is_ok_and(|xml| {
+                    xml.trim_start_matches('\u{feff}')
+                        .trim_start()
+                        .starts_with('<')
+                        && super::markup::validate_xml(xml, 64).is_err()
+                })
+            {
+                result.complete = false;
+                add_finding(
+                    &mut result,
+                    "dex.apk.manifest_incomplete",
+                    0,
+                    None,
+                    "Malformed or over-budget APK manifest",
+                );
+                continue;
+            }
             for permission in manifest_permissions(manifest) {
                 if result.permissions.len() < 128 && !result.permissions.contains(&permission) {
                     result.permissions.push(permission);

@@ -72,8 +72,13 @@ public sealed class UiText : INotifyPropertyChanged
             ["CertificatePresentBadge"] = ("Есть сертификат", "Unverified cert."),
             ["SignatureNotRecordedBadge"] = ("Проверка подписи…", "Checking signature…"),
             ["UnsignedLabel"] = ("Без подписи", "Unsigned"),
-            ["SignatureValid"] = ("Подпись действительна", "Valid signature"),
-            ["SignatureInvalid"] = ("Невалидная подпись", "Invalid signature"),
+            ["SignatureValid"] = SignatureLabel("valid"),
+            ["SignatureInvalid"] = SignatureLabel("invalid"),
+            ["SignatureRevoked"] = SignatureLabel("revoked"),
+            ["SignatureBlocked"] = SignatureLabel("cscb_blocked"),
+            ["SignatureDistrusted"] = SignatureLabel("distrusted"),
+            ["SignatureUntrusted"] = SignatureLabel("untrusted"),
+            ["SignatureExpired"] = SignatureLabel("expired"),
             ["FileFactsUnavailable"] = ("Недоступно", "Unavailable"),
             ["FileFactsChanged"] = ("Файл изменён после проверки", "File changed since scan"),
             ["StartupAbsent"] = ("Нет", "None"),
@@ -260,6 +265,7 @@ public sealed class UiText : INotifyPropertyChanged
             ["VaultHashError"] = ("Сбой SHA-256", "SHA-256 error"),
             ["VaultHashMismatch"] = ("SHA-256 содержимого не совпадает с сохранённым значением. Действия с файлом заблокированы.", "The payload SHA-256 does not match the stored value. File actions are disabled."),
             ["VaultReadFailed"] = ("Не удалось обновить карантин. Проверьте доступ к хранилищу и повторите попытку.", "Could not refresh quarantine. Check vault access and try again."),
+            ["QuarantineLocked"] = ("Другой процесс заблокировал файл. Если это знакомая программа, закройте её обычным способом. Иначе перезагрузите компьютер. Повторите сканирование и помещение в карантин.", "Another process has locked the file. Close the app normally if you recognize it. Otherwise restart Windows. Scan again and retry quarantine."),
             ["VaultActionFailed"] = ("Не удалось выполнить действие. Обновите карантин и проверьте доступ к файлу.", "Could not complete the action. Refresh quarantine and check file access."),
             ["VaultContainer"] = ("Контейнер карантина", "Quarantine container"),
             ["VaultEmpty"] = ("В карантине пока нет файлов.", "The quarantine vault is empty."),
@@ -590,6 +596,13 @@ public sealed class UiText : INotifyPropertyChanged
         ? language == "ru" ? value.Ru : value.En
         : key;
 
+    private static (string Ru, string En) SignatureLabel(string status) =>
+        (ScanContextText.Signature(new() { Status = status }, "ru"), ScanContextText.Signature(new() { Status = status }, "en"));
+
+    internal string QuarantineFailure(Exception error) => this[error is System.IO.IOException
+        && error.Message.Contains("[quarantine_source_locked]", StringComparison.Ordinal)
+        ? "QuarantineLocked" : "VaultActionFailed"];
+
     internal CultureInfo Culture => CultureInfo.GetCultureInfo(language == "ru" ? "ru-RU" : "en-US");
 
     public string Format(string key, params object?[] arguments) => string.Format(Culture, this[key], arguments);
@@ -645,8 +658,12 @@ public sealed class UiText : INotifyPropertyChanged
         _ => null
     };
 
+    internal (string Title, string Explanation)? FindingText(Finding finding) => EvidenceText.Describe(finding, language);
+
     internal string DocumentIndicator(string label, bool includeExplanation = false)
     {
+        if (EvidenceText.Describe(label, language == "ru") is { } copy)
+            return includeExplanation ? $"{copy.Title}\n{copy.Explanation}" : copy.Title;
         if (language == "en") return label;
         var keys = DocumentCopyKeys(label) ?? (Title: "IndicatorDocumentTitle", Explanation: "InspectorDocumentWhy");
         return includeExplanation ? $"{this[keys.Title]}\n{this[keys.Explanation]}" : this[keys.Title];
@@ -657,6 +674,8 @@ public sealed class UiText : INotifyPropertyChanged
 
     internal (string Label, string Value) FormatPropertyText(FormatProperty property)
     {
+        if (property.Name == "pdf.object_streams" && EvidenceText.Describe(property.Name, language == "ru") is { } streams)
+            return (streams.Title, $"{property.Value}\n{streams.Explanation}");
         if (language == "en") return (property.Name, property.Value);
         var label = property.Name switch
         {

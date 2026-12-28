@@ -16,7 +16,7 @@ rule vigor_upx_section_markers : packers windows attack_t1027_002 {
         $signal_b = "UPX1" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_upx_signature_and_stub : packers windows attack_t1027_002 {
@@ -35,26 +35,26 @@ rule vigor_upx_signature_and_stub : packers windows attack_t1027_002 {
         $signal_b = "UPX0" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_aspack_section_and_stub : packers windows attack_t1027_002 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Identifies paired ASPack section and stub labels."
+        description = "Pairs an ASPack section label with a memory-protection API observation."
         date = "2026-12-02"
         version = "2.0"
         severity = "medium"
         severity_weight = 50
         category = "packers"
         mitre_attack = "T1027.002"
-        false_positive_guardrail = "Commercial ASPack-protected software can produce this pair."
+        false_positive_guardrail = "Commercial ASPack-protected software can produce this pair; static co-occurrence does not prove execution."
     strings:
         $signal_a = ".aspack" ascii nocase
-        $signal_b = "ASPack" ascii nocase
+        $signal_b = "VirtualProtect" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_mpress_section_and_marker : packers windows attack_t1027_002 {
@@ -73,26 +73,26 @@ rule vigor_mpress_section_and_marker : packers windows attack_t1027_002 {
         $signal_b = ".MPRESS2" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_petite_packer_markers : packers windows attack_t1027_002 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Finds the paired Petite packer section and signature markers."
+        description = "Pairs a Petite section label with a memory-protection API observation."
         date = "2026-12-02"
         version = "2.0"
         severity = "medium"
         severity_weight = 50
         category = "packers"
         mitre_attack = "T1027.002"
-        false_positive_guardrail = "Legitimate Petite-packed software is an expected match."
+        false_positive_guardrail = "Legitimate Petite-packed software can match; verify provenance and unpacked content."
     strings:
         $signal_a = ".petite" ascii nocase
-        $signal_b = "Petite" ascii nocase
+        $signal_b = "VirtualProtect" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_fsg_section_pair : packers windows attack_t1027_002 {
@@ -111,7 +111,7 @@ rule vigor_fsg_section_pair : packers windows attack_t1027_002 {
         $signal_b = ".fsg" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_themida_marker_pair : packers windows attack_t1027_002 {
@@ -130,7 +130,7 @@ rule vigor_themida_marker_pair : packers windows attack_t1027_002 {
         $signal_b = "WinLicense" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_enigma_protector_markers : packers windows attack_t1027_002 {
@@ -149,26 +149,26 @@ rule vigor_enigma_protector_markers : packers windows attack_t1027_002 {
         $signal_b = "Enigma Virtual Box" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_vmprotect_marker_pair : packers windows attack_t1027_002 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Finds VMProtect identification and runtime markers."
+        description = "Pairs a VMProtect section label with its SDK identification marker."
         date = "2026-12-02"
         version = "2.0"
         severity = "medium"
         severity_weight = 50
         category = "packers"
         mitre_attack = "T1027.002"
-        false_positive_guardrail = "Commercial VMProtect-protected software is expected to match."
+        false_positive_guardrail = "Commercial VMProtect-protected software can match; these are co-occurring labels, not evidence of malicious intent."
     strings:
-        $signal_a = "VMProtect" ascii nocase
+        $signal_a = ".vmp0" ascii nocase
         $signal_b = "VMProtectSDK" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_pecompact_section_pair : packers windows attack_t1027_002 {
@@ -187,7 +187,7 @@ rule vigor_pecompact_section_pair : packers windows attack_t1027_002 {
         $signal_b = ".pec1" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_shrinker_section_markers : packers windows attack_t1027_002 {
@@ -206,26 +206,26 @@ rule vigor_shrinker_section_markers : packers windows attack_t1027_002 {
         $signal_b = ".shrink" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
-rule vigor_generic_packed_pe_entropy_hint : packers windows attack_t1027_002 {
+rule vigor_upx_signature_and_secondary_section : packers windows attack_t1027_002 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Pairs a known packer runtime marker with its section label."
+        description = "Pairs a UPX signature with its secondary section marker."
         date = "2026-12-02"
         version = "2.0"
         severity = "medium"
         severity_weight = 50
         category = "packers"
         mitre_attack = "T1027.002"
-        false_positive_guardrail = "UPX-packed benign programs are expected to match."
+        false_positive_guardrail = "Benign UPX-packed utilities may contain the signature and section pair."
     strings:
         $signal_a = "UPX!" ascii nocase
-        $signal_b = ".UPX0" ascii nocase
+        $signal_b = "UPX1" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_nspack_section_pair : packers windows attack_t1027_002 {
@@ -244,7 +244,7 @@ rule vigor_nspack_section_pair : packers windows attack_t1027_002 {
         $signal_b = ".nsp1" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_upack_section_pair : packers windows attack_t1027_002 {
@@ -263,7 +263,7 @@ rule vigor_upack_section_pair : packers windows attack_t1027_002 {
         $signal_b = "UPack v" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_meW_section_loader : packers windows attack_t1027_002 {
@@ -282,7 +282,7 @@ rule vigor_meW_section_loader : packers windows attack_t1027_002 {
         $signal_b = "MEW packer" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_yoda_protector_pair : packers windows attack_t1027_002 {
@@ -301,7 +301,7 @@ rule vigor_yoda_protector_pair : packers windows attack_t1027_002 {
         $signal_b = ".yP0" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_telock_section_loader : packers windows attack_t1027_002 {
@@ -320,7 +320,7 @@ rule vigor_telock_section_loader : packers windows attack_t1027_002 {
         $signal_b = ".teLock" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_pelock_protector_pair : packers windows attack_t1027_002 {
@@ -339,7 +339,7 @@ rule vigor_pelock_protector_pair : packers windows attack_t1027_002 {
         $signal_b = ".pelock" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_obsidium_protector_pair : packers windows attack_t1027_002 {
@@ -358,7 +358,7 @@ rule vigor_obsidium_protector_pair : packers windows attack_t1027_002 {
         $signal_b = ".obsidium" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_armadillo_protector_pair : packers windows attack_t1027_002 {
@@ -377,7 +377,7 @@ rule vigor_armadillo_protector_pair : packers windows attack_t1027_002 {
         $signal_b = "Silicon Realms" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_dotnet_confuser_resource : packers windows attack_t1027_002 {
@@ -396,7 +396,7 @@ rule vigor_dotnet_confuser_resource : packers windows attack_t1027_002 {
         $signal_b = "ConfusedByAttribute" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }
 
 rule vigor_dotnet_smartassembly_resource : packers windows attack_t1027_002 {
@@ -415,5 +415,5 @@ rule vigor_dotnet_smartassembly_resource : packers windows attack_t1027_002 {
         $signal_b = "PoweredByAttribute" ascii nocase
         $pe_header = { 4D 5A }
     condition:
-        $signal_a and $signal_b and $pe_header at 0
+        $pe_header at 0 and $signal_a and $signal_b
 }

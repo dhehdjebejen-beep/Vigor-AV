@@ -104,8 +104,8 @@ rule vigor_virtual_machine_environment_checks : evasion_antidebug cross_platform
     strings:
         $signal_a = "VMware" ascii nocase
         $signal_b = "VirtualBox" ascii nocase
-            $signal_c = "IsDebuggerPresent" ascii nocase
-condition:
+        $signal_c = "IsDebuggerPresent" ascii nocase
+    condition:
         $signal_a and $signal_b and $signal_c
 }
 
@@ -339,8 +339,8 @@ rule vigor_defender_realtime_disable : evasion_antidebug windows attack_t1562_00
     strings:
         $signal_a = "Set-MpPreference" ascii nocase
         $signal_b = "-DisableRealtimeMonitoring" ascii nocase
-            $signal_c = "$true" ascii nocase
-condition:
+        $signal_c = "$true" ascii nocase
+    condition:
         $signal_a and $signal_b and $signal_c
 }
 

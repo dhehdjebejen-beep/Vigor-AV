@@ -108,6 +108,9 @@ public sealed class SystemSecurityTests
     [InlineData(0x800B0109u, "untrusted")]
     [InlineData(0x800B0101u, "expired")]
     [InlineData(0x800B010Cu, "revoked")]
+    [InlineData(0x80092010u, "revoked")]
+    [InlineData(0x800B0111u, "distrusted")]
+    [InlineData(0x80096004u, "invalid")]
     [InlineData(0x80070005u, "verification_error")]
     public void WindowsTrustOutcomesRemainDistinct(uint result, string expected) =>
         Assert.Equal(expected, AuthenticodeVerifier.Classify(unchecked((int)result)));
@@ -131,6 +134,7 @@ public sealed class SystemSecurityTests
         using var fixture = new FixtureDirectory();
         var path = fixture.Write("ordinary.txt", "ordinary synthetic text");
         Assert.Equal("unsupported", AuthenticodeVerifier.Verify(path).Status);
+        Assert.Equal("UnsignedLabel", FileFactsReader.Read(new() { Path = path }).SignatureKey);
         var unsigned = AuthenticodeVerifier.Verify(Path.Combine(AppContext.BaseDirectory, "VigorScanner.exe"));
         Assert.Equal("unsigned", unsigned.Status);
         Assert.Null(unsigned.Signer);
@@ -157,7 +161,27 @@ public sealed class SystemSecurityTests
         var before = Digest(source);
         var copy = Path.Combine(fixture.Path, "inert-copy.exe");
         File.Copy(source, copy);
-        Assert.Equal("valid", AuthenticodeVerifier.Verify(copy).Status);
+        var verified = AuthenticodeVerifier.Verify(copy);
+        Assert.Equal("valid", verified.Status);
+        var file = new FileResult { Path = copy, Status = new() { Kind = "scanned" }, Hashes = new() { Sha256 = before } };
+        var facts = FileFactsReader.Read(file);
+        Assert.Equal(verified.Signer!.Name, facts.Publisher);
+        // Synthetic feed observation only. The signed image remains untouched.
+        file.Findings.Add(new() { Engine = "hash-db", RuleId = "db.certificate.sha256" });
+        ScanContext.Enrich(new() { Files = [file] }, new(), _ => verified, CancellationToken.None);
+        Assert.Equal("cscb_blocked", file.Signature.Status);
+        Assert.Null(file.Signature.Publisher);
+        var blocked = FileFactsReader.Read(file);
+        Assert.Equal("SignatureBlocked", blocked.SignatureKey);
+        Assert.Empty(blocked.Publisher);
+        foreach (var language in new[] { "en", "ru" })
+        {
+            var ui = new UiText { Language = language };
+            Assert.Contains($"({verified.Signer.Name})", facts.SignatureDescription(ui));
+            Assert.Contains("CSCB", blocked.SignatureDescription(ui));
+            Assert.Equal(blocked.SignatureDescription(ui), ScanContextText.Signature(file.Signature, language));
+            Assert.NotEqual(ui["SignatureRevoked"], ui["SignatureBlocked"]);
+        }
         // Alter only a reserved DOS-header byte. Never execute this fixture.
         using (var output = new FileStream(copy, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
@@ -201,6 +225,9 @@ public sealed class SystemSecurityTests
         }
         var altered = AuthenticodeVerifier.Verify(copy);
         Assert.Equal("digest_mismatch", altered.Status);
+        var facts = FileFactsReader.Read(new() { Path = copy });
+        Assert.Equal("SignatureInvalid", facts.SignatureKey);
+        Assert.Empty(facts.Publisher);
         Assert.Null(altered.Signer);
         Assert.Equal(verified.Sha256, Digest(path), ignoreCase: true);
     }

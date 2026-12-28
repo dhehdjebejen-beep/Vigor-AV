@@ -1197,22 +1197,45 @@ impl Drop for ReadOnlyFile {
     }
 }
 
+#[cfg(windows)]
 #[test]
-fn read_only_sources_are_preserved_and_read_only_vaults_remain_inspectable() {
+fn reviewed_windows_sources_keep_attributes_on_failure_and_quarantine_on_retry() {
+    use std::io::Write;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+
+    let fixture = Fixture::new();
+    let directory = fixture.join("vault");
+    // All combinations of read-only, hidden and system.
+    for attributes in 1..=7 {
+        let source = fixture.join(&format!("attributes-{attributes}.txt"));
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .attributes(attributes)
+            .open(&source)
+            .unwrap();
+        file.write_all(CONTENT).unwrap();
+        drop(file);
+        let digest = sha256_file(&source).unwrap();
+        let before = fs::metadata(&source).unwrap().file_attributes();
+        assert_eq!(before & 7, attributes);
+        assert!(quarantine_file_checked(&source, &directory, &"0".repeat(64)).is_err());
+        assert_eq!(fs::metadata(&source).unwrap().file_attributes(), before);
+        assert_eq!(fs::read(&source).unwrap(), CONTENT);
+        let vault = quarantine_file_checked(&source, &directory, &digest).unwrap();
+        assert!(!source.exists());
+        restore_quarantine(&vault, None).unwrap();
+        assert_eq!(fs::read(&source).unwrap(), CONTENT);
+        delete_quarantine(&vault).unwrap();
+    }
+}
+
+#[test]
+fn read_only_vaults_remain_inspectable_and_restore_never_overwrites() {
     let fixture = Fixture::new();
     let source = fixture.join("readonly.txt");
     fs::write(&source, CONTENT).unwrap();
     let digest = sha256_file(&source).unwrap();
-    let protection = ReadOnlyFile::new(&source);
-    assert_eq!(
-        quarantine_file_checked(&source, &fixture.join("unused-vault"), &digest)
-            .unwrap_err()
-            .kind(),
-        io::ErrorKind::PermissionDenied
-    );
-    assert_eq!(fs::read(&source).unwrap(), CONTENT);
-    assert!(!fixture.join("unused-vault").exists());
-    drop(protection);
     let vault = quarantine_file_checked(&source, &fixture.join("vault"), &digest).unwrap();
     let vault_protection = ReadOnlyFile::new(&vault);
     assert_eq!(

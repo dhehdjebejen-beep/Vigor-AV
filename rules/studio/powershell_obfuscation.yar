@@ -165,17 +165,17 @@ rule vigor_amsi_reflection_tampering : powershell_obfuscation windows attack_t15
 rule vigor_scriptblock_logging_disable : powershell_obfuscation windows attack_t1562_001 {
     meta:
         author = "Vigor Rulepack Studio"
-        description = "Detects attempts to disable PowerShell script block logging."
+        description = "Pairs the script block logging policy value name with an explicit zero-value assignment option."
         date = "2026-12-02"
         version = "2.0"
         severity = "high"
         severity_weight = 75
         category = "powershell_obfuscation"
         mitre_attack = "T1562.001"
-        false_positive_guardrail = "Policy-management scripts may configure this setting; confirm the value and approved change."
+        false_positive_guardrail = "Policy-management scripts may configure this setting; confirm the option applies to this value and verify the approved change."
     strings:
-        $signal_a = "ScriptBlockLogging" ascii nocase
-        $signal_b = "EnableScriptBlockLogging" ascii nocase
+        $signal_a = "EnableScriptBlockLogging" ascii nocase
+        $signal_b = "-Value 0" ascii nocase
     condition:
         $signal_a and $signal_b
 }

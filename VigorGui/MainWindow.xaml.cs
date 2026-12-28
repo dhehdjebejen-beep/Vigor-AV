@@ -967,7 +967,11 @@ public partial class MainWindow : Window
             Notify(UiText.Current.Format("Quarantined", result.Path));
             return true;
         }
-        catch (Exception error) when (IsOperational(error)) { Notify(UiText.Current["VaultActionFailed"]); return false; }
+        catch (Exception error) when (IsOperational(error))
+        {
+            Notify(UiText.Current.QuarantineFailure(error));
+            return false;
+        }
         finally { actionInProgress = false; UpdateScanActions(); }
     }
 
@@ -1253,7 +1257,7 @@ public sealed class ThreatRow(FileResult result) : INotifyPropertyChanged
     internal void SetFacts(FileFacts value) { facts = value; RefreshLanguage(); }
     public string SignerLabel => facts?.Signer(UiText.Current) ?? UiText.Current["SignatureNotRecordedBadge"];
     public string SignerDescription => facts is null ? UiText.Current["FileEvidenceLoading"]
-        : UiText.Current[facts.SignatureKey] + " · " + UiText.Current["FactStartup"] + ": " + facts.Startup(UiText.Current);
+        : facts.SignatureDescription(UiText.Current) + " · " + UiText.Current["FactStartup"] + ": " + facts.Startup(UiText.Current, details: true);
     public string AutorunLabel => UiText.Current["FactStartup"] + ": "
         + (facts?.Startup(UiText.Current) ?? UiText.Current["FileEvidenceLoading"]);
     private bool selected;
@@ -1281,7 +1285,7 @@ public sealed class ThreatRow(FileResult result) : INotifyPropertyChanged
             {
                 // A virtualized row preview is one compact, ellipsized line.
                 // The inspector owns multi-line detail and the complete export.
-                evidence = EvidenceText.Preview(Result.Findings, UiText.Current["ResultEvidenceLimited"])
+                evidence = EvidenceText.Preview(Result.Findings, UiText.Current["ResultEvidenceLimited"], UiText.Current.Language)
                     .ReplaceLineEndings(" · ");
                 var summary = ThreatText.Summary(Result, UiText.Current.Language);
                 if (summary.Length > 0) evidence = summary + " · " + evidence;

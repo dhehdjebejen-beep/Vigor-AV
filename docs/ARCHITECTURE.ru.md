@@ -2,7 +2,18 @@
 
 [English version (ARCHITECTURE.md)](ARCHITECTURE.md) · [Назад к README.ru.md](../README.ru.md)
 
-В этом документе разобрана внутренняя механика всех слоёв **Vigor Scanner** — от потокового обходчика файлов и 681 YARA-правила до x86/x64 дизассемблера, эвристик без ложных срабатываний и криптографии карантина (`src/` на чистом Rust с `#![forbid(unsafe_code)]` + `VigorGui/` на `.NET 8 WPF`).
+В этом документе разобрана внутренняя механика всех слоёв **Vigor Scanner** — от потокового обходчика файлов и 1 243 правил YARA до x86/x64 дизассемблера, эвристик с контролем ложных срабатываний и криптографии карантина (`src/` на чистом Rust с `#![forbid(unsafe_code)]` + `VigorGui/` на `.NET 8 WPF`).
+
+**Сборка 134 · Windows x64 · 1 243 встроенных правила** · [Открытых дефектов P1 и P2 нет](../VIGOR_BUG_REPORT.md)
+
+[Проверенные библиотеки разбора](LIBRARY_SECURITY_AUDIT.md) — HTML `html5gum 0.9.2`, XML `quick-xml 0.43.0`, DEFLATE `miniz_oxide 0.9.1`, OLE2 `cfb 0.17.0`.
+
+### Quick Triage и ограничения анализа
+
+Для проверки системы используйте `vigor_scanner.exe scan . --profile quick --system-triage --threads 1 --json -`. CLI требует путь. С флагом `--system-triage` движок сам выбирает образы процессов, объекты автозагрузки и цели заданий планировщика. Он просматривает до 2 048 записей заданий и до 32 действий запуска на XML-файл. Дополнительно проверяются подмена отладчика и мониторинг завершения процессов. Признаки закрепления и настройки политик не повышают оценку риска файла.
+
+- Для выявления HTML-smuggling движок сопоставляет декодирование и создание файла в одном скрипте. При разборе OLE2 он читает имена таблиц MSI и ограничивает общий объём распакованного VBA до 4 МиБ. Для потоков объектов PDF действуют пределы в четыре фильтра, 8 МиБ на поток и 16 МиБ суммарно. См. [результаты проверки](WAVE3.md).
+- В интерфейсе `AuthenticodeVerifier` проверяет встроенные и каталожные подписи по локальному кэшу доверия Windows. Данные подписанта и политика проверки отображаются отдельно от находок. Отзыв сертификата не проверяется.
 
 ---
 
@@ -13,7 +24,7 @@ flowchart LR
     subgraph Profiles["Профили сканирования (--profile)"]
         Q["Быстрый (Quick Triage)<br/>Образы запущенных процессов · Автозагрузка · Temp/Downloads"]
         S["Умный (Smart Scan)<br/>Быстрый префильтр · YARA · feeds.vdb · Эвристики"]
-        D["Глубокий (Deep Forensics)<br/>Все 681 YARA · Полные парсеры · x86/x64 CFG · Архивы"]
+        D["Глубокий (Deep Forensics)<br/>Все 1 243 YARA · Полные парсеры · x86/x64 CFG · Архивы"]
     end
 
     Profiles --> Walk["Обходчик с лимитами<br/>(src/engine/walker.rs, queue.rs)"]
@@ -22,7 +33,7 @@ flowchart LR
     Hash --> DB["Поиск в feeds.vdb<br/>(src/db/feeds.rs)"]
     Win --> Parse["59 модулей парсеров<br/>(src/parsers/)"]
     Parse --> Dis["x86/x64 дизассемблер<br/>(src/disasm/)"]
-    Win --> Yara["Свой YARA-движок<br/>(src/rules/ · 681 правило)"]
+    Win --> Yara["Свой YARA-движок<br/>(src/rules/ · 1 243 правила)"]
     DB & Parse & Dis & Yara --> Score["Многосигнальный скорер<br/>(src/heuristics/scorer.rs)"]
     Score --> Out["JSON / HTML / CSV / WPF UI"]
 ```
@@ -56,30 +67,35 @@ flowchart LR
 
 ---
 
-## 4. Свой YARA-движок на Rust и 681 встроенное правило (`src/rules/` + `rules/`)
+## 4. Свой YARA-движок на Rust и 1 243 встроенных правила (`src/rules/` + `rules/`)
 
-Движок поддерживает текстовые строки, hex-паттерны с масками/прыжками, модификаторы, метаданные и булевы условия. Чтобы сторонние антивирусы не срабатывали на «голые» сигнатуры на диске, встроенная база упакована в XOR-контейнер `rules/builtin.pack.xor` (`0.42 МБ`) и декодируется только в памяти.
+Движок декодирует `rules/builtin.pack.xor` в памяти. Команда `vigor_scanner.exe rules-check` без пути выводит число встроенных правил. Манифест сборки охватывает пакет и файл контрольной суммы SHA-256.
 
 | Пакет правил (`rules/`) | Правил | Что детектирует |
 |---|---:|---|
 | `core.yar` | 107 | Базовые семейства, дропперы, подозрительные PE/скрипты |
-| `studio/persistence.yar` | 92 | Run/RunOnce, планировщик задач, WMI-подписки, службы, COM-hijacking |
-| `studio/evasion_antidebug.yar` | 82 | Анти-ВМ, анти-песочница, антиотладка, обход AMSI/ETW |
-| `studio/lolbins.yar` | 73 | Злоупотребление системными утилитами (`certutil`, `mshta`, `rundll32`, `bitsadmin`, `regsvr32`) |
+| `studio/android_dex.yar` | 18 | Байткод Android DEX |
+| `studio/cloud_container_abuse.yar` | 111 | Злоупотребление облачными сервисами и контейнерами |
 | `studio/credential_access.yar` | 35 | Дампы LSASS, стиллеры браузеров и кук, сбор ключей DPAPI |
-| `studio/pdf_exploits.yar` | 30 | Вредоносный JS в PDF, Launch/OpenAction, примитивы эксплойтов |
-| `studio/pdf_phishing.yar` | 30 | Фишинговые приманки, омографы, подмена ссылок и редиректы |
-| `studio/email_phishing.yar` | 30 | Подмена заголовков `.eml`, HTML-smuggling, опасные вложения |
-| `studio/java_malicious.yar` | 30 | `Runtime.exec`, `ProcessBuilder`, десериализация `ObjectInputStream`, JNDI/LDAP/RMI |
-| `studio/office_macros.yar` | 30 | Автозапуск VBA-макросов, DDE-инъекции, внешние шаблоны |
+| `studio/email_phishing.yar` | 18 | Подмена заголовков `.eml`, HTML-smuggling, опасные вложения |
+| `studio/evasion_antidebug.yar` | 82 | Анти-ВМ, анти-песочница, антиотладка, обход AMSI/ETW |
+| `studio/infostealers.yar` | 129 | Кража данных |
 | `studio/injection_techniques.yar` | 22 | Process hollowing, APC-инъекции, связки `WriteProcessMemory` / `CreateRemoteThread` |
+| `studio/java_malicious.yar` | 129 | `Runtime.exec`, `ProcessBuilder`, десериализация `ObjectInputStream`, JNDI/LDAP/RMI |
+| `studio/lolbins.yar` | 73 | Злоупотребление системными утилитами (`certutil`, `mshta`, `rundll32`, `bitsadmin`, `regsvr32`) |
+| `studio/office_macros.yar` | 18 | Автозапуск VBA-макросов, DDE-инъекции, внешние шаблоны |
 | `studio/packers.yar` | 22 | UPX, VMProtect, Themida, кастомные крипторы и высокоэнтропийные стабы |
+| `studio/pdf_exploits.yar` | 18 | Вредоносный JS в PDF, Launch/OpenAction, примитивы эксплойтов |
+| `studio/pdf_phishing.yar` | 129 | Фишинговые приманки, омографы, подмена ссылок и редиректы |
+| `studio/persistence.yar` | 92 | Run/RunOnce, планировщик задач, WMI-подписки, службы, COM-hijacking |
 | `studio/powershell_obfuscation.yar` | 22 | Base64 `-enc`, цепочки IEX, обфускация кавычками, загрузчики |
 | `studio/ransomware_indicators.yar` | 22 | Удаление теневых копий (`vssadmin`/`wbadmin`), паттерны массового шифрования |
+| `studio/rats_c2.yar` | 18 | Удалённый доступ и каналы управления |
 | `studio/script_droppers.yar` | 22 | VBS/JS/HTA/BAT-загрузчики и запуск через WScript/Shell |
+| `studio/shellcode_x64.yar` | 129 | Признаки шелл-кода x64 |
 | `studio/webshells.yar` | 22 | Веб-шеллы PHP/ASP/JSP/ASPX |
-| `studio/mobile_shellcode_stealers_rat.yar` | 10 | Опасные паттерны Android DEX, маркеры x64-шеллкода, RAT/C2-маяки |
-| **Всего встроенных правил** | **681** | **Плюс загрузка пользовательских `.yar` через `--rules` / `--external-rules`** |
+| `local_phishing.yar` | 5 | Локальные признаки фишинга |
+| **Всего встроенных правил** | **1 243** | **Плюс загрузка пользовательских `.yar` через `--rules` / `--external-rules`** |
 
 ---
 
@@ -87,7 +103,7 @@ flowchart LR
 
 - **PE / ELF и сертификаты:** проверка выравнивания секций, секций `W^X` (запись + исполнение), оверлеев, метаданных `.NET (CLR)` и встроенных сертификатов Authenticode PKCS#7.
 - **Архивы (`archive.rs`, `deflate.rs`, `gzip.rs`):** безопасная распаковка ZIP/JAR/OOXML/GZIP с защитой от zip-бомб и ограничением глубины вложенности.
-- **PDF / Java / Office / LNK / EML / DEX:** полноценный разбор структур без внешних библиотек (FlateDecode, `0xCAFEBABE` constant-pool, OLE2/OOXML макросы, аргументы `.lnk`, MIME-части `.eml`, таблицы классов Dalvik `dex\n035`).
+- **PDF / Java / Office / LNK / EML / DEX:** статический разбор структур (FlateDecode, `0xCAFEBABE` constant-pool, OLE2/OOXML макросы, аргументы `.lnk`, MIME-части `.eml`, таблицы классов Dalvik `dex\n035`).
 - **x86/x64 дизассемблер и граф потока управления (`src/disasm/`):**
   - строит базовые блоки и переходы `CALL`/`JMP` (`cfg.rs`);
   - находит прямые системные вызовы (`SYSCALL`, `INT 0x2E`, `INT 0x80`);
@@ -95,7 +111,7 @@ flowchart LR
 
 ---
 
-## 6. Эвристики без ложных срабатываний (`src/heuristics/` — 22 модуля)
+## 6. Эвристики с контролем ложных срабатываний (`src/heuristics/` — 22 модуля)
 
 Сканер намеренно избегает примитивных срабатываний на легитимные программы:
 - **Подмена имён (`filename.rs`):** двойные расширения (`notice.pdf.exe`) и невидимые символы направления текста (`U+202E` RLO).

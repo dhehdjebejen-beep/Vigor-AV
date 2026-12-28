@@ -37,8 +37,13 @@ internal static class ScanContext
             if (cancellation.IsCancellationRequested) { report.Cancelled = true; break; }
             file.Autorun = autoruns.ForPath(file.Path);
             if (file.Status.Kind != "scanned" || !ActionPolicy.ValidDigest(file.Hashes?.Sha256)) continue;
+            if (AuthenticodeVerifier.CertificateBlocked(file))
+            {
+                file.Signature = new() { Status = "cscb_blocked", Sha256 = file.Hashes!.Sha256 };
+                continue;
+            }
             var candidate = file.Intelligence.FormatSummary.Any(property => property.Name == "format" && property.Value == "PE")
-                || new[] { ".exe", ".dll", ".sys", ".scr", ".cpl", ".ocx" }.Contains(Path.GetExtension(file.Path), StringComparer.OrdinalIgnoreCase);
+                || new[] { ".exe", ".dll", ".sys", ".scr", ".cpl", ".ocx", ".msi", ".cat" }.Contains(Path.GetExtension(file.Path), StringComparer.OrdinalIgnoreCase);
             if (!candidate) { file.Signature = new() { Status = "not_applicable" }; continue; }
             if (checkedFiles >= 128 || file.Size > 128L * 1024 * 1024 - checkedBytes || clock.Elapsed > TimeSpan.FromSeconds(3))
             { file.Signature.Reason = "Offline signature verification budget reached."; continue; }

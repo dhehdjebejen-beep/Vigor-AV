@@ -1,7 +1,6 @@
 use super::{OfficeAnalysis, finding, markup};
 
-pub(super) fn inspect_xml(name: &str, text: &str, result: &mut OfficeAnalysis) {
-    let lower_name = name.to_ascii_lowercase();
+pub(super) fn inspect_declarations(name: &str, text: &str, result: &mut OfficeAnalysis) {
     if has_external_entity(text) {
         finding(
             result,
@@ -13,6 +12,11 @@ pub(super) fn inspect_xml(name: &str, text: &str, result: &mut OfficeAnalysis) {
             ),
         );
     }
+}
+
+pub(super) fn inspect_xml(name: &str, text: &str, result: &mut OfficeAnalysis) {
+    let lower_name = name.to_ascii_lowercase();
+    inspect_declarations(name, text, result);
     if lower_name.starts_with("xl/externallinks/") && lower_name.ends_with(".xml") {
         inspect_excel_dde(name, text, result);
     }
@@ -393,6 +397,18 @@ fn split_dde_term(value: &str, delimiter: char) -> Option<(&str, &str)> {
         }
     }
     None
+}
+
+pub(super) fn inspect_simple_fields(name: &str, text: &str, result: &mut OfficeAnalysis) {
+    for tag in markup::tags(text).filter(|tag| tag.empty && tag.name == "fldSimple") {
+        if let Some((_, instruction)) = tag
+            .attributes
+            .iter()
+            .find(|(key, _)| key.rsplit(':').next() == Some("instr"))
+        {
+            inspect_dde_instruction(name, instruction, result);
+        }
+    }
 }
 
 // Field instructions can be split over multiple Word runs. Bound nesting and

@@ -14,12 +14,12 @@ internal sealed record FileInspectorEvidence(string Findings, string Yara, strin
 
     internal static IReadOnlyList<string> Summary(FileResult file, UiText text) => file.Findings.Take(6).Select(finding =>
     {
-        var keys = CopyKeys(finding);
+        var (title, explanation) = Copy(finding, text);
         var code = text.Language == "ru" && !IsIndicatorCode(finding.RuleId) ? ""
             : $"\n{FileInspectorWindow.DisplayIdentity(Clip(finding.RuleId, 160))}";
         var original = text.Language == "ru" || string.IsNullOrWhiteSpace(finding.Explanation) ? ""
             : $"\n{FileInspectorWindow.DisplayIdentity(Clip(finding.Explanation, 500))}";
-        return $"• {text[keys.Title]}{code}\n{text[keys.Explanation]}{original}";
+        return $"• {title}{code}\n{explanation}{original}";
     }).ToArray();
 
     private static bool IsIndicatorCode(string value) => value.Length is > 2 and <= EvidenceText.MaxFieldCharacters
@@ -85,6 +85,7 @@ internal sealed record FileInspectorEvidence(string Findings, string Yara, strin
 
     private static bool IsAnalysisLimit(Finding finding)
     {
+        if (finding.Engine == "office" && finding.RuleId is "office.ole.limit" or "office.xml_limit" or "office.xml_nesting_limit") return true;
         if (IsYara(finding)) return string.Equals(finding.RuleId, "rules.analysis.limit", StringComparison.OrdinalIgnoreCase);
         if (!StructuralEngines.Contains(finding.Engine)) return false;
         return string.Equals(finding.RuleId, finding.Engine + ".analysis.limit", StringComparison.OrdinalIgnoreCase)
@@ -97,6 +98,8 @@ internal sealed record FileInspectorEvidence(string Findings, string Yara, strin
 
     private static ParserIssueKind ParserIssue(Finding finding)
     {
+        if (finding.Engine == "office" && finding.RuleId is "office.ole.malformed" or "office.vba_malformed" or "office.xml_malformed")
+            return ParserIssueKind.Malformed;
         if (!StructuralEngines.Contains(finding.Engine)) return ParserIssueKind.None;
         var separator = finding.RuleId.IndexOf('.');
         if (separator < 0 || !finding.RuleId.AsSpan(0, separator).Equals(finding.Engine, StringComparison.OrdinalIgnoreCase))
@@ -134,8 +137,15 @@ internal sealed record FileInspectorEvidence(string Findings, string Yara, strin
         }
     };
 
-    internal static string Title(Finding finding, UiText text) => text[CopyKeys(finding).Title];
-    internal static string Explanation(Finding finding, UiText text) => text[CopyKeys(finding).Explanation];
+    private static (string Title, string Explanation) Copy(Finding finding, UiText text)
+    {
+        if (text.FindingText(finding) is { } copy) return copy;
+        var keys = CopyKeys(finding);
+        return (text[keys.Title], text[keys.Explanation]);
+    }
+
+    internal static string Title(Finding finding, UiText text) => Copy(finding, text).Title;
+    internal static string Explanation(Finding finding, UiText text) => Copy(finding, text).Explanation;
 
     internal static string FindingsText(IEnumerable<Finding> findings, UiText text, string query,
         CancellationToken cancellation) => Format(display => FindingRows(findings, text, display, cancellation,
@@ -172,9 +182,7 @@ internal sealed record FileInspectorEvidence(string Findings, string Yara, strin
                 FindingView.VaultYara => !IsYara(finding),
                 _ => false
             }) continue;
-            var keys = CopyKeys(finding);
-            var title = text[keys.Title];
-            var explanation = text[keys.Explanation];
+            var (title, explanation) = Copy(finding, text);
             if (!Matches(query, finding.Engine, finding.RuleId, finding.Explanation, title, explanation)) continue;
             if (text.Language == "ru" && view == FindingView.VaultIndicators)
             {

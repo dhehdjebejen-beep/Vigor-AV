@@ -317,6 +317,17 @@ public sealed class LiveExecutableTests(ITestOutputHelper output)
             ui.Confirm(yes: false);
             ui.Until(() => ui.Find("QuarantineResultButton").Current.IsEnabled, "declined quarantine dialog");
             Assert.Equal(sourceHash, Digest(source));
+            using (File.Open(source, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                ui.Click("QuarantineResultButton");
+                ui.Confirm(yes: true);
+                var guidance = new UiText { Language = "ru" }["QuarantineLocked"];
+                ui.Until(() => ui.FindNow("NoticeText") is { Current.IsOffscreen: false } notice
+                    && notice.Current.Name == guidance && ui.Find("QuarantineResultButton").Current.IsEnabled,
+                    "visible lock guidance and retryable action");
+                ui.Record("Exclusive lock reported without closing the owner or marking the file quarantined");
+            }
+            Assert.Equal(sourceHash, Digest(source));
             ui.Click("QuarantineResultButton");
             ui.Confirm(yes: true);
             ui.Until(() => !File.Exists(source) && !ui.Find("QuarantineResultButton").Current.IsEnabled, "confirmed quarantine");
@@ -468,6 +479,7 @@ public sealed class LiveExecutableTests(ITestOutputHelper output)
         ui.Click("NavDiagnosticsButton");
         ui.Click("NetworkTile");
         ui.Until(() => !ui.Find("NetworkGrid").Current.IsOffscreen, "live network table");
+        ui.Until(() => ui.Find("RefreshNetworkButton").Current.IsEnabled, "network refresh enabled");
         ui.Click("RefreshNetworkButton");
         ui.Until(() => ui.Text("DiagnosticsStatus").StartsWith("Последняя проверка:", StringComparison.Ordinal)
             && ui.Find("RefreshNetworkButton").Current.IsEnabled, "read-only live network audit");

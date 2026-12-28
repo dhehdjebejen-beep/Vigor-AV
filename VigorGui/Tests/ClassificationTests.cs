@@ -24,6 +24,54 @@ public sealed class ClassificationTests
         Assert.Equal("", LiveProcessText.Details(null, "en"));
     }
     [Theory]
+    [InlineData("ru")]
+    [InlineData("en")]
+    public void TriageAndDocumentEvidenceKeepsRawIdentitiesAndLocalizedReviewText(string language)
+    {
+        var ui = new UiText { Language = language };
+        const string path = @"C:\Отчёты & logs\1,2.pdf";
+        const string original = "Проверка \"PDF\" & <review>";
+        var file = new FileResult { Path = path, Status = new() { Kind = "scanned" },
+            Intelligence = new() { FormatSummary = [new() { Name = "pdf.object_streams", Value = "2" }] },
+            Autorun = new() { Status = "observed", Sources = ["Scheduled task/one", "Active Setup/two", "Service DLL/three"] } };
+        var audit = new LiveProcessAudit();
+        var report = new ScanReport { Files = [file], LiveProcessAudit = audit };
+        foreach (var rule in new[] { "task.suspicious_action", "winlogon.shell", "winlogon.userinit", "registry.appinit",
+            "registry.debugger_override", "registry.exit_monitor", "registry.exit_monitor_flag", "registry.defender_exclusion",
+            "registry.defender_realtime", "registry.defender_tamper", "registry.firewall_disabled", "process.missing_image",
+            "process.staged_interpreter" })
+            audit.Observations.Add(new() { RuleId = rule, Location = path, Explanation = original });
+        foreach (var rule in new[] { "html.blob_delivery", "html.data_download", "html.data_refresh", "html.web_refresh",
+            "html.svg_active", "script.hta_shell", "script.hta_execute", "script.staged_shell", "office.ole_native",
+            "office.ole.limit", "office.ole.malformed", "office.vba_malformed", "office.vba_project", "office.vba_directory",
+            "office.vba_shell", "office.vba_autoexec", "office.msi_binary", "office.msi_custom_action", "pdf.active_attachment" })
+            file.Findings.Add(new() { Engine = rule.StartsWith("html.") ? "script" : rule.Split('.')[0], RuleId = rule, Explanation = original });
+        var evidence = FileInspectorEvidence.Build(file, ui);
+        var html = ReportExporter.Render(report, language);
+        var details = LiveProcessText.Details(audit, language);
+        Assert.Contains("/ObjStm", evidence.Parsers);
+        Assert.Contains("/ObjStm", html);
+        Assert.Contains(System.Net.WebUtility.HtmlEncode(path), html);
+        Assert.Contains(System.Net.WebUtility.HtmlEncode(original), html);
+        Assert.DoesNotContain("<review>", html);
+        foreach (var rule in file.Findings.Select(f => f.RuleId).Concat(audit.Observations.Select(o => o.RuleId))
+            .Concat(["task.executable", "registry.active_setup", "registry.service_dll"]))
+        {
+            var copy = EvidenceText.Describe(rule, language == "ru")!.Value;
+            Assert.NotEqual(copy, EvidenceText.Describe(rule, language != "ru")!.Value);
+            Assert.Contains(System.Net.WebUtility.HtmlEncode(copy.Title), html);
+            Assert.Contains(System.Net.WebUtility.HtmlEncode(copy.Explanation), html);
+            if (file.Findings.Any(f => f.RuleId == rule)) Assert.Contains(copy.Explanation, evidence.Findings);
+            else if (audit.Observations.Any(o => o.RuleId == rule)) Assert.Contains(copy.Explanation, details);
+        }
+        var json = JsonSerializer.Serialize(report, WireJson.Options);
+        var restored = JsonSerializer.Deserialize<ScanReport>(json, WireJson.Options)!;
+        Assert.Equal(path, restored.Files[0].Path);
+        Assert.Equal(original, restored.LiveProcessAudit!.Observations[0].Explanation);
+        Assert.Equal(original, restored.Files[0].Findings[0].Explanation);
+    }
+
+    [Theory]
     [InlineData("Heuristic")]
     [InlineData("Trojan")]
     [InlineData("Ransomware")]

@@ -2,9 +2,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using VigorGui.Core;
 
-namespace VigorGui;
+namespace VigorGui.Core;
 
 public sealed record AuthenticodeResult(string Path, string Status, string HResult, string Sha256, string SignatureKind,
     AuthenticodeSigner? Signer = null,
@@ -57,7 +56,22 @@ public static class AuthenticodeVerifier
     [StructLayout(LayoutKind.Sequential)]
     private struct ProviderCertificate { public uint Size; public nint Certificate; }
 
+    // Native trust providers cannot be cancelled safely. Bound both the wait
+    // and outstanding work. A late worker owns and closes all its own handles.
+    private static readonly SemaphoreSlim Providers = new(2, 2);
     public static AuthenticodeResult Verify(string path)
+    {
+        if (!Providers.Wait(0)) throw new IOException("Signature verification busy.");
+        var work = Task.Run(() =>
+        {
+            try { return VerifyLocal(path); }
+            finally { Providers.Release(); }
+        });
+        try { return work.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult(); }
+        catch (TimeoutException error) { throw new IOException("Signature verification timed out.", error); }
+    }
+
+    private static AuthenticodeResult VerifyLocal(string path)
     {
         path = PathIdentity.Normalize(path);
         // Exclude device/stream aliases and directories before passing a file
@@ -72,6 +86,8 @@ public static class AuthenticodeVerifier
                     && "123456789¹²³".Contains(name[3])))
                 throw new InvalidDataException("Signature verification rejects ambiguous/device filenames.");
         }
+        if (new DriveInfo(path[..3]).DriveType is DriveType.Network or DriveType.Unknown or DriveType.NoRootDirectory)
+            throw new InvalidDataException("Signature verification requires a local drive.");
         StorageGuard.RejectLinks(path);
         if (Directory.Exists(path)) throw new InvalidDataException("Signature verification requires a regular file.");
         using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -107,10 +123,12 @@ public static class AuthenticodeVerifier
     internal static TrustVerification VerifyTrust(nint subject, uint kind)
     {
         var action = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
+        const uint WtdUiNone = 2, WtdRevokeNone = 0;
+        const uint WtdCacheOnlyUrlRetrieval = 0x1000, WtdRevocationCheckNone = 0x10;
         var data = new TrustData
         {
-            Size = (uint)Marshal.SizeOf<TrustData>(), Ui = 2, Union = kind, File = subject,
-            Action = 1, Flags = 0x1010 // cache only + no revocation, no network
+            Size = (uint)Marshal.SizeOf<TrustData>(), Ui = WtdUiNone, Revocation = WtdRevokeNone,
+            Union = kind, File = subject, Action = 1, Flags = WtdCacheOnlyUrlRetrieval | WtdRevocationCheckNone
         };
         try
         {
@@ -139,6 +157,11 @@ public static class AuthenticodeVerifier
             leaf.SerialNumber, Convert.ToHexString(leaf.GetCertHash(HashAlgorithmName.SHA256)).ToLowerInvariant());
     }
 
+    // The local feed matches embedded certificates, possibly a different
+    // certificate from the verified leaf. Do not claim Windows revoked it.
+    public static bool CertificateBlocked(FileResult file) => file.Findings.Any(f =>
+        f.Engine == "hash-db" && f.RuleId == "db.certificate.sha256");
+
     internal static string Classify(int result) => unchecked((uint)result) switch
     {
         0 => "valid",
@@ -147,7 +170,9 @@ public static class AuthenticodeVerifier
         0x80096010 => "digest_mismatch",
         0x800B0004 or 0x800B0109 or 0x800B010A => "untrusted",
         0x800B0101 => "expired",
-        0x800B010C => "revoked",
+        0x800B010C or 0x80092010 => "revoked",
+        0x800B0111 => "distrusted",
+        0x80096004 or 0x80090006 => "invalid",
         _ => "verification_error"
     };
 }
